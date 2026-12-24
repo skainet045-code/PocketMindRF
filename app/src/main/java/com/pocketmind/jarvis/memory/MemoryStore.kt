@@ -6,6 +6,7 @@ import org.json.JSONObject
 
 data class ChatTurn(val role: String, val content: String, val timestamp: Long)
 data class MemoryRecord(val key: String, val value: String, val timestamp: Long)
+data class ExperienceRecord(val action: String, val result: String, val success: Boolean, val timestamp: Long)
 
 class MemoryStore(context: Context) {
     private val preferences = context.getSharedPreferences("pocketmind_memory", Context.MODE_PRIVATE)
@@ -67,6 +68,22 @@ class MemoryStore(context: Context) {
         })
         trim(items, MAX_EXPERIENCES)
         writeArray(KEY_EXPERIENCES, items)
+    }
+
+    @Synchronized fun recentExperiences(limit: Int = 200): List<ExperienceRecord> {
+        val items = readArray(KEY_EXPERIENCES)
+        val start = (items.length() - limit.coerceIn(1, MAX_EXPERIENCES)).coerceAtLeast(0)
+        return (start until items.length()).mapNotNull { index ->
+            runCatching {
+                val item = items.getJSONObject(index)
+                ExperienceRecord(
+                    item.optString("action"),
+                    item.optString("result"),
+                    item.optBoolean("success"),
+                    item.optLong("timestamp")
+                )
+            }.getOrNull()
+        }
     }
 
     @Synchronized fun createGoal(description: String) {
