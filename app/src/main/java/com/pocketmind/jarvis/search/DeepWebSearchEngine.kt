@@ -148,7 +148,7 @@ class DeepWebSearchEngine(
         return DeepWebSearchResult(safeQuery, candidates, pages)
     }
 
-    fun buildSynthesisPrompt(query: String, pages: List<RetrievedPage>): String = buildString {
+    fun buildSynthesisPrompt(query: String, pages: List<RetrievedPage>, maxExcerptChars: Int = MAX_EXCERPT_CHARS): String = buildString {
         append("Ответь на вопрос пользователя на русском языке, опираясь строго на найденные фрагменты из интернета. ")
         append("Если фрагментов недостаточно или источники противоречат друг другу, прямо скажи об этом. ")
         append("Не добавляй факты из собственной памяти и не выдумывай ссылки. ")
