@@ -5,6 +5,9 @@ import android.os.StatFs
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import androidx.work.workDataOf
 import java.io.File
 import java.io.FileInputStream
 import java.security.MessageDigest
