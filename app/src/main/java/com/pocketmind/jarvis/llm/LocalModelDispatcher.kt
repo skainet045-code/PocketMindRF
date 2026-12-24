@@ -28,7 +28,7 @@ class LocalModelDispatcher(context: Context) {
     private val switchLock = Mutex()
 
     fun prepare(userText: String, basePrompt: String, visionContext: String? = null): ModelDispatch {
-        val task = ModelTaskRouter.classify(userText)
+        val task = if (!visionContext.isNullOrBlank()) ModelTask.VISION else ModelTaskRouter.classify(userText)
         val folder = File(appContext.filesDir, "models")
         val files = LocalModelCatalog.installed(folder.listFiles()?.toList().orEmpty())
         val selectedPath = appContext.getSharedPreferences("pocketmind_models", Context.MODE_PRIVATE)
