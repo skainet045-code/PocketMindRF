@@ -54,7 +54,7 @@ object LlamaBridge {
         require(file.isFile && file.extension.equals("gguf", true)) { "Выберите существующий файл GGUF." }
         withContext(Dispatchers.IO) {
             loaded = false
-            val error = nativeLoadModel(file.absolutePath, contextSize.coerceIn(512, 1024), threads.coerceIn(1, 4), embeddingMode)
+            val error = nativeLoadModel(file.absolutePath, contextSize.coerceIn(512, 8192), threads.coerceIn(1, 8), embeddingMode)
             check(error == null) { error ?: "Не удалось загрузить модель." }
             loaded = true
             this@LlamaBridge.embeddingMode = embeddingMode
