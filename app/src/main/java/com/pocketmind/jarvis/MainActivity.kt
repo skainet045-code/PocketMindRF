@@ -54,7 +54,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         memory = MemoryStore(this)
-        tts = AssistantTts(this)
+        tts = AssistantTts(this) {
+            runOnUiThread {
+                if (::diagnosticsView.isInitialized) refreshSelfAwareness()
+            }
+        }
         speech = VoskSpeechController(this)
 
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 32, 20, 20) }
@@ -101,6 +105,11 @@ class MainActivity : ComponentActivity() {
         refreshSelfAwareness()
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::diagnosticsView.isInitialized) refreshSelfAwareness()
+    }
+
     private fun refreshSelfAwareness() {
         val modelLoaded = runCatching { LlamaBridge.isLoaded() }.getOrDefault(false)
         val runtime = RuntimeReadiness(
@@ -138,6 +147,7 @@ class MainActivity : ComponentActivity() {
                     .getString("selected_model_path", null)
                     ?: error("Сначала загрузите или выберите GGUF на экране «Модели».")
                 if (!LlamaBridge.isLoaded()) LlamaBridge.loadModel(File(modelPath), contextSize = 4096, threads = 4)
+                runOnUiThread { refreshSelfAwareness() }
                 val prompt = planner.buildPrompt(memory.recent().dropLast(1), userText, memory.recall(userText))
                 val answer = StringBuilder()
                 val sentenceChunker = SentenceChunker()
@@ -160,6 +170,7 @@ class MainActivity : ComponentActivity() {
             } finally {
                 stopGenerationButton.isEnabled = false
                 generationJob = null
+                refreshSelfAwareness()
             }
         }
     }
@@ -185,6 +196,7 @@ class MainActivity : ComponentActivity() {
                 }
                 listening = true
                 microphoneButton.text = "Остановить"
+                refreshSelfAwareness()
                 toast("Vosk слушает. Нажмите «Остановить», чтобы завершить запись.")
             }.onFailure { toast(it.message ?: "Не удалось запустить Vosk.") }
         }
@@ -194,7 +206,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             speech.stop()
             listening = false
-            runOnUiThread { microphoneButton.text = "Слушать" }
+            runOnUiThread { microphoneButton.text = "Слушать"; refreshSelfAwareness() }
         }
     }
 
