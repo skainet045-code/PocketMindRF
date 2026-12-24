@@ -27,7 +27,7 @@ object IntentRouter {
     private val freshInformationTerms = listOf(
         "сейчас", "сегодня", "сегодняшн", "последние новости", "текущие события",
         "что произошло", "актуальная цена", "сколько стоит сейчас", "курс валют",
-        "погода", "температура сегодня", "новости"
+        "погода", "температура сегодня", "новости", "цена", "стоимость", "сколько стоит", "проверь факт", "актуальные данные", "weather", "price", "cost", "latest news", "today", "current"
     )
 
     fun route(text: String, webSearchEnabled: Boolean): AssistantIntent {
