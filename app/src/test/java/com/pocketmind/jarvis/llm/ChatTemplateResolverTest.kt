@@ -73,7 +73,7 @@ class ChatTemplateResolverTest {
         val chatMl = "<|im_start|>system\nТы Джарвис.<|im_end|>\n" +
             "<|im_start|>user\nПривет<|im_end|>\n<|im_start|>assistant\n"
         val gemma = ChatTemplateResolver.renderGemmaFromChatMl(chatMl)
-        assertTrue(gemma.contains("<start_of_turn>user\nТы Джарвис.\n\nПривет<end_of_turn>\n"))
+        assertTrue(gemma.contains("<start_of_turn>user\nТы — Джарвис, полезный ИИ-помощник. Отвечай кратко и по-русски.\n\nТы Джарвис.\n\nПривет<end_of_turn>\n"))
         assertTrue(gemma.endsWith("<start_of_turn>model\n"))
     }
 
