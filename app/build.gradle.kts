@@ -58,5 +58,7 @@ dependencies {
     // Bundled on-device vision models; no cloud inference or runtime model download.
     implementation("com.google.mlkit:image-labeling:17.0.9")
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    // Offline Cyrillic OCR using the user-downloadable Tesseract rus.traineddata pack.
+    implementation("com.rmtheis:tess-two:9.1.0")
     testImplementation("junit:junit:4.13.2")
 }
