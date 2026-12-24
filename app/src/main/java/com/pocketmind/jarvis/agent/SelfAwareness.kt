@@ -16,7 +16,8 @@ data class RuntimeReadiness(
     val speechOutput: Readiness = Readiness.UNKNOWN,
     val cameraOcr: Readiness = Readiness.UNKNOWN,
     val localModelDetail: String? = null,
-    val nativeInferenceDetail: String? = null
+    val nativeInferenceDetail: String? = null,
+    val speechRecognitionDetail: String? = null
 )
 
 data class CapabilityAssessment(
@@ -72,7 +73,7 @@ class SelfAwareness(private val registry: ToolRegistry) {
         capabilities = listOf(
             CapabilityAssessment("Локальная языковая модель", runtime.localModel, runtime.localModelDetail ?: readinessDetail(runtime.localModel)),
             CapabilityAssessment("Нативный движок вывода", runtime.nativeInference, runtime.nativeInferenceDetail ?: readinessDetail(runtime.nativeInference)),
-            CapabilityAssessment("Офлайн-распознавание речи", runtime.speechRecognition, speechDetail(runtime)),
+            CapabilityAssessment("Офлайн-распознавание речи", runtime.speechRecognition, runtime.speechRecognitionDetail ?: speechDetail(runtime)),
             CapabilityAssessment("Синтез речи", runtime.speechOutput, readinessDetail(runtime.speechOutput)),
             CapabilityAssessment("Распознавание через камеру", runtime.cameraOcr, readinessDetail(runtime.cameraOcr))
         ),
