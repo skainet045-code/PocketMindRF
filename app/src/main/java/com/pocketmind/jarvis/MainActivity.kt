@@ -610,7 +610,10 @@ class MainActivity : ComponentActivity() {
             textSize = 11f
             setTextColor(Color.rgb(156, 173, 193))
             setPadding(dp(12), dp(8), dp(12), dp(8))
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
             background = roundedBackground(Color.rgb(16, 20, 26), Color.rgb(39, 48, 61), 18)
+            setOnClickListener { maxLines = if (maxLines == 2) 12 else 2 }
         }
         val row = LinearLayout(this).apply {
             gravity = Gravity.START
