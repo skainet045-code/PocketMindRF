@@ -19,7 +19,7 @@ The repository now includes the official Gradle 8.10.2 wrapper scripts, properti
 
 ## Native inference
 
-llama.cpp is pinned to immutable upstream commit 7b923e60af99239b876f33c192b736623ab573cf. CMake FetchContent builds the C++ library and JNI bridge for ARM64. Runtime defaults: four CPU threads, 1024 context tokens, 256-token batches, and mmap model loading. Prompt prefill is capped at 768 tokens and generation at 512 tokens. Generation streams tokens to the UI and can be stopped with the Stop control; cancellation is propagated to the native decode loop between llama.cpp operations. Model files are stored outside the APK and Git.
+llama.cpp is pinned to immutable upstream commit 7b923e60af99239b876f33c192b736623ab573cf. CMake FetchContent builds the C++ library and JNI bridge for ARM64. Runtime defaults: four CPU threads, 1024 context tokens, 256-token batches, and mmap model loading. Prompt prefill is capped at 768 tokens and generation at up to 512 tokens (also bounded by remaining context). Generation streams tokens to the UI and can be stopped with the Stop control; cancellation is propagated to the native decode loop between llama.cpp operations. Model files are stored outside the APK and Git.
 
 ## Models and voice
 
