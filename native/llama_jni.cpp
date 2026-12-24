@@ -33,6 +33,41 @@ std::string from_java(JNIEnv *env, jstring value) {
     return result;
 }
 jstring to_java(JNIEnv *env, const std::string &value) { return env->NewStringUTF(value.c_str()); }
+
+bool next_codepoint(const std::string &bytes, size_t &offset, uint32_t &codepoint) {
+    if (offset >= bytes.size()) return false;
+    const auto first = static_cast<uint8_t>(bytes[offset]);
+    size_t length = 0;
+    if (first <= 0x7f) { length = 1; codepoint = first; }
+    else if (first >= 0xc2 && first <= 0xdf) { length = 2; codepoint = first & 0x1f; }
+    else if (first >= 0xe0 && first <= 0xef) { length = 3; codepoint = first & 0x0f; }
+    else if (first >= 0xf0 && first <= 0xf4) { length = 4; codepoint = first & 0x07; }
+    else { ++offset; codepoint = 0xfffd; return true; }
+    if (bytes.size() - offset < length) return false;
+    for (size_t i = 1; i < length; ++i) {
+        const auto next = static_cast<uint8_t>(bytes[offset + i]);
+        if ((next & 0xc0) != 0x80) { ++offset; codepoint = 0xfffd; return true; }
+        codepoint = (codepoint << 6) | (next & 0x3f);
+    }
+    const bool invalid = (length == 3 && first == 0xe0 && static_cast<uint8_t>(bytes[offset + 1]) < 0xa0)
+            || (length == 3 && first == 0xed && static_cast<uint8_t>(bytes[offset + 1]) >= 0xa0)
+            || (length == 4 && first == 0xf0 && static_cast<uint8_t>(bytes[offset + 1]) < 0x90)
+            || (length == 4 && first == 0xf4 && static_cast<uint8_t>(bytes[offset + 1]) >= 0x90);
+    if (invalid) { ++offset; codepoint = 0xfffd; return true; }
+    offset += length;
+    return true;
+}
+
+bool emit_utf16(JNIEnv *env, jobject callback, jmethodID method, const std::vector<jchar> &units) {
+    if (units.empty()) return true;
+    jstring text = env->NewString(units.data(), static_cast<jsize>(units.size()));
+    if (!text) return false;
+    env->CallVoidMethod(callback, method, text);
+    env->DeleteLocalRef(text);
+    return !env->ExceptionCheck();
+}
+
+
 jstring fail(JNIEnv *env, const char *message) { return to_java(env, message); }
 }
 
@@ -114,21 +149,38 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
 
     const int32_t limit = std::clamp(max_tokens, 1, MAX_GENERATION_TOKENS);
     char piece[1024];
+    std::string pending_utf8;
     for (int32_t i = 0; i < limit; ++i) {
         const llama_token token = llama_sampler_sample(g_sampler, g_context, -1);
         llama_sampler_accept(g_sampler, token);
         if (llama_vocab_is_eog(vocab, token)) break;
         const int32_t size = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
         if (size > 0) {
-            const std::string value(piece, static_cast<size_t>(size));
-            jstring token_text = to_java(env, value);
-            if (!token_text) return fail(env, "Could not allocate token text.");
-            env->CallVoidMethod(callback, on_token, token_text);
-            env->DeleteLocalRef(token_text);
-            if (env->ExceptionCheck()) return fail(env, "Token callback raised an exception.");
+            pending_utf8.append(piece, static_cast<size_t>(size));
+            size_t offset = 0;
+            std::vector<jchar> utf16;
+            while (offset < pending_utf8.size()) {
+                uint32_t codepoint = 0;
+                if (!next_codepoint(pending_utf8, offset, codepoint)) break;
+                if (codepoint <= 0xffff) {
+                    utf16.push_back(static_cast<jchar>(codepoint));
+                } else {
+                    codepoint -= 0x10000;
+                    utf16.push_back(static_cast<jchar>(0xd800 + (codepoint >> 10)));
+                    utf16.push_back(static_cast<jchar>(0xdc00 + (codepoint & 0x3ff)));
+                }
+            }
+            if (!emit_utf16(env, callback, on_token, utf16))
+                return fail(env, "Token callback raised an exception.");
+            pending_utf8.erase(0, offset);
         }
         llama_batch next = llama_batch_get_one(const_cast<llama_token *>(&token), 1);
         if (llama_decode(g_context, next) != 0) break;
+    }
+    if (!pending_utf8.empty()) {
+        const std::vector<jchar> replacement_character{static_cast<jchar>(0xfffd)};
+        if (!emit_utf16(env, callback, on_token, replacement_character))
+            return fail(env, "Token callback raised an exception.");
     }
     return nullptr;
 }
