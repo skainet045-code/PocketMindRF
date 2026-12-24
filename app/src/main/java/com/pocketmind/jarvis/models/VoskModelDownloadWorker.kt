@@ -54,7 +54,7 @@ class VoskModelDownloadWorker(context: Context, params: WorkerParameters) : Coro
         ZipInputStream(FileInputStream(zipFile).buffered()).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                val normalized = entry.name.replace('\\\\', '/')
+                val normalized = entry.name.replace('\\', '/')
                 val relative = normalized.substringAfter('/', "")
                 if (relative.isBlank()) {
                     zip.closeEntry()
