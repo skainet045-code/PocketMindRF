@@ -13,6 +13,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import androidx.work.Constraints
 import androidx.work.NetworkType
+import androidx.work.Constraints
+import androidx.work.NetworkType
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
@@ -43,7 +45,10 @@ class ModelsActivity : Activity() {
         layout.addView(qwenProgress, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         layout.addView(Button(this).apply {
             text = "Скачать Qwen GGUF"
-            setOnClickListener { enqueue(ModelDownloadWorker.UNIQUE_WORK, OneTimeWorkRequestBuilder<ModelDownloadWorker>().build()) }
+            setOnClickListener {
+                enqueue(ModelDownloadWorker.UNIQUE_WORK, OneTimeWorkRequestBuilder<ModelDownloadWorker>()
+                    .setConstraints(networkConstraints()).build())
+            }
         })
         layout.addView(Button(this).apply {
             text = "Выбрать локальный .gguf"
@@ -53,7 +58,10 @@ class ModelsActivity : Activity() {
         layout.addView(voskProgress, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         layout.addView(Button(this).apply {
             text = "Скачать Vosk русский"
-            setOnClickListener { enqueue(VoskModelDownloadWorker.UNIQUE_WORK, OneTimeWorkRequestBuilder<VoskModelDownloadWorker>().build()) }
+            setOnClickListener {
+                enqueue(VoskModelDownloadWorker.UNIQUE_WORK, OneTimeWorkRequestBuilder<VoskModelDownloadWorker>()
+                    .setConstraints(networkConstraints()).build())
+            }
         })
         layout.addView(Button(this).apply { text = "Назад"; setOnClickListener { finish() } })
         setContentView(layout)
