@@ -14,8 +14,8 @@
 
 namespace {
 constexpr const char *TAG = "PocketMindLLM";
-constexpr int32_t CONTEXT_TOKENS = 1024;
-constexpr int32_t MAX_PROMPT_TOKENS = 768;
+constexpr int32_t CONTEXT_TOKENS = 8192;
+constexpr int32_t MAX_PROMPT_TOKENS = 7168;
 constexpr int32_t MAX_BATCH_TOKENS = 256;
 constexpr int32_t MAX_GENERATION_TOKENS = 512;
 std::mutex g_mutex;
@@ -120,7 +120,7 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeLoadModel(
     params.n_ctx = static_cast<uint32_t>(std::clamp(context_size, 512, CONTEXT_TOKENS));
     params.n_batch = MAX_BATCH_TOKENS;
     params.n_ubatch = MAX_BATCH_TOKENS;
-    params.n_threads = std::clamp(threads, 1, 4);
+    params.n_threads = std::clamp(threads, 1, 8);
     params.n_threads_batch = params.n_threads;
     params.embeddings = g_embedding_mode;
     if (g_embedding_mode) {
@@ -186,17 +186,17 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
 
     const llama_vocab *vocab = llama_model_get_vocab(g_model);
     std::vector<llama_token> tokens(std::max<size_t>(64, prompt.size() + 8));
-    int32_t count = llama_tokenize(vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
+    const int32_t prompt_limit = std::min(MAX_PROMPT_TOKENS, static_cast<int32_t>(llama_n_ctx(g_context)) - 1);\n    int32_t count = llama_tokenize(vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
                                    tokens.data(), static_cast<int32_t>(tokens.size()), true, false);
     if (count < 0) {
         const int32_t required = -count;
-        if (required <= 0 || required > MAX_PROMPT_TOKENS)
+        if (required <= 0 || required > prompt_limit)
             return fail(env, "Prompt exceeds the 768-token input budget.");
         tokens.resize(static_cast<size_t>(required));
         count = llama_tokenize(vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
                                tokens.data(), static_cast<int32_t>(tokens.size()), true, false);
     }
-    if (count <= 0 || count > MAX_PROMPT_TOKENS)
+    if (count <= 0 || count > prompt_limit)
         return fail(env, "Prompt exceeds the 3584-token input budget.");
     tokens.resize(static_cast<size_t>(count));
     // Each request starts from a clean KV/memory state and sampler history.
