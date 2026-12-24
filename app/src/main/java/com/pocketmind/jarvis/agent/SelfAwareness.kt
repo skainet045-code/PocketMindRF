@@ -12,6 +12,7 @@ data class RuntimeReadiness(
     val localModel: Readiness = Readiness.UNKNOWN,
     val nativeInference: Readiness = Readiness.UNKNOWN,
     val speechRecognition: Readiness = Readiness.UNKNOWN,
+    val speechListening: Boolean = false,
     val speechOutput: Readiness = Readiness.UNKNOWN,
     val cameraOcr: Readiness = Readiness.UNKNOWN
 )
@@ -69,7 +70,7 @@ class SelfAwareness(private val registry: ToolRegistry) {
         capabilities = listOf(
             CapabilityAssessment("Локальная языковая модель", runtime.localModel, readinessDetail(runtime.localModel)),
             CapabilityAssessment("Нативный движок вывода", runtime.nativeInference, readinessDetail(runtime.nativeInference)),
-            CapabilityAssessment("Офлайн-распознавание речи", runtime.speechRecognition, readinessDetail(runtime.speechRecognition)),
+            CapabilityAssessment("Офлайн-распознавание речи", runtime.speechRecognition, speechDetail(runtime)),
             CapabilityAssessment("Синтез речи", runtime.speechOutput, readinessDetail(runtime.speechOutput)),
             CapabilityAssessment("Распознавание через камеру", runtime.cameraOcr, readinessDetail(runtime.cameraOcr))
         ),
@@ -105,6 +106,12 @@ class SelfAwareness(private val registry: ToolRegistry) {
                 "Инструмент разрешён реестром; фактический результат появится только после выполнения."
             }
         )
+    }
+
+    private fun speechDetail(runtime: RuntimeReadiness): String = when (runtime.speechRecognition) {
+        Readiness.READY -> if (runtime.speechListening) "модель доступна; микрофон сейчас активен" else "модель доступна; ожидание запуска микрофона"
+        Readiness.UNAVAILABLE -> readinessDetail(runtime.speechRecognition)
+        Readiness.UNKNOWN -> readinessDetail(runtime.speechRecognition)
     }
 
     private fun readinessDetail(readiness: Readiness): String = when (readiness) {
