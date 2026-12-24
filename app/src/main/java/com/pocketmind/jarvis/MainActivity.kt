@@ -450,7 +450,7 @@ class MainActivity : ComponentActivity() {
                             append("Локальная GGUF не установлена, поэтому показываю найденные материалы и ссылки без генерации синтеза.")
                         }
                         addMessageBubble(directReply, user = false)
-                        addSourcesDisclosure(searchResult.pages)
+                        addSourcesDisclosure(searchResult.pages, expanded = true)
                         memory.append("assistant", directReply)
                         return@launch
                     }
@@ -517,7 +517,7 @@ class MainActivity : ComponentActivity() {
     private fun isWebSearchEnabled(): Boolean = getSharedPreferences("pocketmind_privacy", MODE_PRIVATE)
         .getBoolean("web_search_enabled", false)
 
-    private fun addSourcesDisclosure(pages: List<RetrievedPage>) {
+    private fun addSourcesDisclosure(pages: List<RetrievedPage>, expanded: Boolean = false) {
         if (pages.isEmpty()) return
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -525,7 +525,7 @@ class MainActivity : ComponentActivity() {
         }
         val details = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
+            visibility = if (expanded) View.VISIBLE else View.GONE
         }
         val sourceNoun = when {
             pages.size % 100 in 11..14 -> "сайтов"
