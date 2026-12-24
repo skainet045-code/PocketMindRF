@@ -6,13 +6,13 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 
 @Deprecated("Use LocalModelDispatcher")
-object LocalLlmEngine {
+object LocalLlmEngine {\n    @Volatile private var loadedModelName: String = ""
     suspend fun loadModel(modelFile: File, contextSize: Int = 1024, threads: Int = 4) =
-        LlamaBridge.loadModel(modelFile, contextSize, threads)
+        LlamaBridge.loadModel(modelFile, contextSize, threads).also { loadedModelName = modelFile.name }
 
     fun generate(prompt: String, maxTokens: Int = 256): Flow<GenerationEvent> = flow {
         val metadata = LlamaBridge.chatTemplateMetadata()
-        val template = ChatTemplateResolver.resolve("", metadata)
+        val template = ChatTemplateResolver.resolve(loadedModelName, metadata)
         val formattedPrompt = when (template.family) {
             ChatTemplateFamily.GEMMA -> ChatTemplateResolver.renderGemmaFromChatMl(prompt)
             ChatTemplateFamily.CHATML, ChatTemplateFamily.LLAMA_DEFAULT, ChatTemplateFamily.UNKNOWN -> prompt
@@ -20,6 +20,6 @@ object LocalLlmEngine {
         emitAll(LlamaBridge.generate(formattedPrompt, maxTokens))
     }
 
-    suspend fun close() = LlamaBridge.close()
+    suspend fun close() { loadedModelName = ""; LlamaBridge.close() }
     fun isLoaded() = LlamaBridge.isLoaded()
 }
