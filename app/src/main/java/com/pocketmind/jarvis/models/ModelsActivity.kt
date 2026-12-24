@@ -1,6 +1,6 @@
 package com.pocketmind.jarvis.models
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-class ModelsActivity : Activity() {
+class ModelsActivity : ComponentActivity() {
     private lateinit var status: TextView
     private lateinit var qwenProgress: ProgressBar
     private lateinit var voskProgress: ProgressBar
