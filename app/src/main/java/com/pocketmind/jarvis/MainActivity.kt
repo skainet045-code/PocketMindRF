@@ -21,7 +21,9 @@ import com.pocketmind.jarvis.memory.MemoryStore
 import com.pocketmind.jarvis.models.ModelsActivity
 import com.pocketmind.jarvis.voice.AssistantTts
 import com.pocketmind.jarvis.voice.VoskSpeechController
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class MainActivity : Activity() {
@@ -81,7 +83,7 @@ class MainActivity : Activity() {
                     .getString("selected_model_path", null)
                     ?: error("Сначала загрузите или выберите GGUF на экране «Модели».")
                 if (!LlamaBridge.isLoaded()) LlamaBridge.loadModel(File(modelPath), contextSize = 4096, threads = 4)
-                val prompt = planner.buildPrompt(memory.recent(), userText)
+                val prompt = planner.buildPrompt(memory.recent().dropLast(1), userText)
                 val answer = StringBuilder()
                 appendTranscript("JARVIS: ")
                 LlamaBridge.generate(prompt, 256).collect { token ->
@@ -104,12 +106,16 @@ class MainActivity : Activity() {
     }
 
     private fun startRecognition() {
-        runCatching {
-            speech.start(
-                onText = { text, partial -> runOnUiThread { if (!partial) promptInput.setText(text) } },
-                onError = { message -> runOnUiThread { toast(message) } }
-            )
-        }.onFailure { toast(it.message ?: "Не удалось запустить Vosk.") }
+        lifecycleScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    speech.start(
+                        onText = { text, partial -> runOnUiThread { if (!partial) promptInput.setText(text) } },
+                        onError = { message -> runOnUiThread { toast(message) } }
+                    )
+                }
+            }.onFailure { toast(it.message ?: "Не удалось запустить Vosk.") }
+        }
     }
 
     private fun appendTranscript(text: String) { transcript.append(text) }
