@@ -56,6 +56,23 @@ class LocalModelDispatcher(context: Context) {
         )
     }
 
+    /** Loads the selected user-facing GGUF into the single native context. */
+    suspend fun activateModel(file: File) = switchLock.withLock {
+        require(file.isFile && file.extension.equals("gguf", true)) {
+            "Выберите существующий файл GGUF."
+        }
+        check(LlamaBridge.isNativeLibraryAvailable()) {
+            LlamaBridge.nativeLibraryLoadError() ?: "Нативная библиотека llama.cpp недоступна."
+        }
+        if (!LlamaBridge.isLoaded() || LlamaBridge.isEmbeddingModelLoaded() ||
+            loadedPath != file.absolutePath) {
+            if (LlamaBridge.isLoaded()) LlamaBridge.close()
+            loadedPath = null
+            LlamaBridge.loadModel(file, contextSize = 4096, threads = 4)
+            loadedPath = file.absolutePath
+        }
+    }
+
     suspend fun embedText(text: String, prefix: String): FloatArray? = switchLock.withLock {
         val file = File(appContext.filesDir, "models/" + EMBEDDING_MODEL_FILE)
         val verifiedHash = appContext.getSharedPreferences("pocketmind_models", Context.MODE_PRIVATE)
