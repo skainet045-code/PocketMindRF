@@ -156,7 +156,7 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeChatTemplate(JNIEnv *env, jobje
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!g_model) return nullptr;
     const char *value = llama_model_chat_template(g_model, nullptr);
-    if (!value || value[0] == '\\0') return nullptr;
+    if (!value || value[0] == '\0') return nullptr;
     const size_t length = std::strlen(value);
     if (length > static_cast<size_t>(std::numeric_limits<jsize>::max())) return nullptr;
     jbyteArray result = env->NewByteArray(static_cast<jsize>(length));
