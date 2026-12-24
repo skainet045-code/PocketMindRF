@@ -591,11 +591,11 @@ class MainActivity : ComponentActivity() {
             setTextColor(if (user) Color.rgb(245, 248, 252) else Color.rgb(222, 230, 240))
             setPadding(dp(15), dp(12), dp(15), dp(12))
             setLineSpacing(dp(2).toFloat(), 1.02f)
-            background = if (user) {
+            setBackground(if (user) {
                 roundedBackground(Color.rgb(31, 57, 82), Color.rgb(52, 91, 126), 20)
             } else {
                 roundedBackground(Color.rgb(18, 22, 29), Color.rgb(39, 48, 61), 20)
-            }
+            })
             setTextIsSelectable(true)
         }
         val maxWidth = (resources.displayMetrics.widthPixels * 0.82f).toInt()
@@ -614,10 +614,11 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(12), dp(8), dp(12), dp(8))
             maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
-            background = roundedBackground(Color.rgb(16, 20, 26), Color.rgb(39, 48, 61), 18)
+            setBackground(roundedBackground(Color.rgb(16, 20, 26), Color.rgb(39, 48, 61), 18))
         }
-        chip.setOnClickListener {
-            chip.setMaxLines(if (chip.maxLines == 2) 12 else 2)
+        chip.setOnClickListener { view ->
+            val textView = view as TextView
+            textView.setMaxLines(if (textView.maxLines == 2) 12 else 2)
         }
         val row = LinearLayout(this).apply {
             gravity = Gravity.START
