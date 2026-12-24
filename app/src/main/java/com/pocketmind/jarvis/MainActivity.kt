@@ -18,6 +18,8 @@ import androidx.lifecycle.lifecycleScope
 import com.pocketmind.jarvis.agent.AgentPlanner
 import com.pocketmind.jarvis.llm.LlamaBridge
 import com.pocketmind.jarvis.memory.MemoryStore
+import com.pocketmind.jarvis.memory.RememberCommandParser
+import com.pocketmind.jarvis.voice.SentenceChunker
 import com.pocketmind.jarvis.models.ModelsActivity
 import com.pocketmind.jarvis.voice.AssistantTts
 import com.pocketmind.jarvis.voice.VoskSpeechController
@@ -115,7 +117,7 @@ class MainActivity : ComponentActivity() {
                 appendTranscript("\n\n")
                 memory.append("assistant", answer.toString())
                 memory.learnFromResult("local_llm_reply", "Generated ${answer.length} characters", answer.isNotBlank())
-                tts.speak(answer.toString())
+
             } catch (cancelled: CancellationException) {
                 appendTranscript("\n[Генерация остановлена]\n\n")
                 throw cancelled
