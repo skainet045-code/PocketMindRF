@@ -92,6 +92,18 @@ class ModelsActivity : ComponentActivity() {
                     .setConstraints(networkConstraints()).build())
             }
         })
+        layout.addView(Button(this).apply {
+            text = "Отменить загрузку Vosk"
+            setOnClickListener { workManager.cancelUniqueWork(VoskModelDownloadWorker.UNIQUE_WORK); status.text = "Отмена загрузки Vosk запрошена." }
+        })
+        layout.addView(Button(this).apply {
+            text = "Удалить голосовую модель Vosk"
+            setOnClickListener {
+                workManager.cancelUniqueWork(VoskModelDownloadWorker.UNIQUE_WORK)
+                File(filesDir, "vosk-model-small-ru-0.22").deleteRecursively()
+                status.text = "Локальная модель Vosk удалена."
+            }
+        })
         layout.addView(Button(this).apply { text = "Назад"; setOnClickListener { finish() } })
         setContentView(layout)
         observe(ModelDownloadWorker.UNIQUE_WORK, qwenProgress)
