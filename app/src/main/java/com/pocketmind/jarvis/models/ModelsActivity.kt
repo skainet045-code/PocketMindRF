@@ -317,7 +317,7 @@ class ModelsActivity : ComponentActivity() {
 
     private fun addRecommendedModels(layout: LinearLayout) {
         layout.addView(TextView(this).apply {
-            text = "Рекомендуемые локальные модели · загрузка без ИИ-API"
+            text = "Рекомендуемые локальные модели · Gemma 3 2B не выпускается: для 2B доступна Gemma 2, для Gemma 3 — 4B."
             textSize = 17f
         })
         RecommendedModelCatalog.all
