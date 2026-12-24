@@ -18,8 +18,11 @@ class AgentPlanner {
         memories: List<MemoryRecord> = emptyList()
     ): String {
         val safeHistory = selectHistory(history)
-        val rankedMemories = LocalMemoryRanker.rank(userMessage, memories, MAX_MEMORIES)
-        val relevantMemories = (rankedMemories.ifEmpty { memories }).take(MAX_MEMORIES)
+        val relevantMemories = if (memories.any { it.embedding != null }) {
+            memories.take(MAX_MEMORIES)
+        } else {
+            LocalMemoryRanker.rank(userMessage, memories, MAX_MEMORIES).ifEmpty { memories }.take(MAX_MEMORIES)
+        }
         val memoryContext = relevantMemories.joinToString("\n") {
             "- ${sanitize(it.key, 100)}: ${sanitize(it.value, MEMORY_VALUE_CHARS)}"
         }
