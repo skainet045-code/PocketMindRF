@@ -10,6 +10,7 @@ import org.json.JSONObject
 data class ChatTurn(val role: String, val content: String, val timestamp: Long)
 data class MemoryRecord(val key: String, val value: String, val timestamp: Long, val embedding: List<Float>? = null)
 data class ExperienceRecord(val action: String, val result: String, val success: Boolean, val timestamp: Long)
+data class MemoryIndexStats(val total: Int, val embedded: Int, val pending: Int)
 
 class MemoryStore(context: Context) {
     private val preferences = context.getSharedPreferences("pocketmind_memory", Context.MODE_PRIVATE)
@@ -68,6 +69,53 @@ class MemoryStore(context: Context) {
     }
 
     @Synchronized fun hasSemanticMemories(): Boolean = readMemories().any { it.embedding != null }
+
+    /** Returns older records without vectors, in their original storage order. */
+    @Synchronized fun unembeddedMemories(limit: Int = MAX_MEMORIES): List<MemoryRecord> =
+        readMemories().asSequence()
+            .filter { it.embedding == null }
+            .take(limit.coerceIn(1, MAX_MEMORIES))
+            .toList()
+
+    @Synchronized fun memoryIndexStats(): MemoryIndexStats {
+        val records = readMemories()
+        val embedded = records.count { it.embedding != null }
+        return MemoryIndexStats(records.size, embedded, records.size - embedded)
+    }
+
+    /**
+     * Updates existing matching records in place. The key/value/timestamp triple is the
+     * stable identity; no new memory entry is ever appended by this migration operation.
+     */
+    @Synchronized fun updateMemoryEmbedding(
+        key: String,
+        value: String,
+        timestamp: Long,
+        embedding: FloatArray
+    ): Boolean {
+        if (key.isBlank() || value.isBlank() ||
+            embedding.size != EMBEDDING_DIMENSIONS || embedding.any { !it.isFinite() }) return false
+
+        val items = readArray(KEY_MEMORIES)
+        val bytes = ByteBuffer.allocate(embedding.size * Float.SIZE_BYTES)
+            .order(ByteOrder.LITTLE_ENDIAN)
+        embedding.forEach { bytes.putFloat(it) }
+        val encoded = Base64.encodeToString(bytes.array(), Base64.NO_WRAP)
+        var updated = false
+        for (index in 0 until items.length()) {
+            val item = items.optJSONObject(index) ?: continue
+            if (item.optString("key") != key ||
+                item.optString("value") != value ||
+                item.optLong("timestamp") != timestamp) continue
+            if (item.optString("embedding_b64").isNotBlank() ||
+                item.optJSONArray("embedding")?.length() == EMBEDDING_DIMENSIONS) continue
+            item.put("embedding_b64", encoded)
+            item.remove("embedding")
+            updated = true
+        }
+        if (updated) writeArray(KEY_MEMORIES, items)
+        return updated
+    }
 
     @Synchronized fun recall(query: String, limit: Int = 8): List<MemoryRecord> =
         LocalMemoryRanker.rank(query, readMemories(), limit.coerceIn(1, 20))
