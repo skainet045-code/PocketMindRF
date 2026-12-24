@@ -263,9 +263,9 @@ class MainActivity : ComponentActivity() {
                 else -> "GGUF не найдена; импортируйте или скачайте модель на экране «Модели»"
             },
             nativeInferenceDetail = if (nativeLibraryAvailable) {
-                "JNI-библиотека llama.cpp загружена; готовность конкретной модели проверяется при её загрузке"
+                "JNI-библиотека libpocketmind_llama.so загружена; готовность конкретной модели проверяется при её загрузке"
             } else {
-                "JNI-библиотека pocketmind_llama не загрузилась; проверьте ARM64 APK и нативную библиотеку"
+                "Не удалось загрузить libpocketmind_llama.so: ${runCatching { LlamaBridge.nativeLibraryLoadError() }.getOrNull() ?: "проверьте ARM64 APK и нативную библиотеку"}"
             },
             speechRecognitionDetail = if (speech.isModelAvailable) {
                 if (speech.isListening) "модель Vosk доступна; микрофон активен"
@@ -390,7 +390,7 @@ class MainActivity : ComponentActivity() {
                 promptInput.setSelection(promptInput.text.length)
                 val labels = result.labels.joinToString(", ").ifBlank { "не найдены" }
                 val ocr = if (result.recognizedText.isBlank()) "текст не найден" else "выполнен"
-                appendTranscript("[Vision: локальные метки — $labels; OCR латиницы — $ocr. Добавь вопрос и нажми «Отправить».]\n")
+                appendTranscript("[Vision: локальные метки — $labels; OCR текста — $ocr (кириллица распознаётся после установки русской Tesseract-модели). Добавь вопрос и нажми «Отправить».]\n")
             }.onFailure { error ->
                 appendTranscript("[Vision: не удалось обработать изображение — ${error.message}]\n")
                 toast("Ошибка локального анализа изображения.")
