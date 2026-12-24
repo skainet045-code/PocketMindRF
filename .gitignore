@@ -1,0 +1,15 @@
+*.iml
+.gradle/
+.idea/
+local.properties
+**/build/
+*.apk
+*.aab
+*.so
+*.gguf
+*.db
+*.db-shm
+*.db-wal
+__pycache__/
+.pytest_cache/
+.env
