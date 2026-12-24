@@ -16,9 +16,10 @@
 - [ ] Add focused tests for confirmation lifecycle and UI integration.
 
 ## Phase 3 — local intelligence
-- [ ] Integrate a pinned llama.cpp Android binding.
-- [ ] Add GGUF model import and storage management.
+- [x] Add pinned llama.cpp source integration through ARM64 NDK/CMake and a JNI inference bridge (native build still needs CI/device verification).
+- [ ] Add GGUF model import and app-private storage management.
 - [ ] Add model license and checksum metadata.
+- [ ] Add model-specific chat templates, streaming output, and cancellation.
 - [ ] Benchmark memory, latency, and thermals on Galaxy A15.
 
 ## Phase 4 — voice
