@@ -35,7 +35,7 @@ class AndroidToolExecutor(private val context: Context) {
         "battery_status" -> batteryStatus()
         "torch_on" -> setTorch(true)
         "torch_off" -> setTorch(false)
-        "launch_app" -> launchApp(args["package"].orEmpty())
+        "launch_app" -> if (args["package"].isNullOrBlank()) launchAppByName(args["app_name"].orEmpty()) else launchApp(args["package"].orEmpty())
         "dial_number" -> dialNumber(args["number"].orEmpty())
         "set_alarm" -> setAlarm(args["hour"]?.toIntOrNull(), args["minute"]?.toIntOrNull())
         "navigate" -> navigate(args["destination"].orEmpty())
@@ -143,6 +143,22 @@ class AndroidToolExecutor(private val context: Context) {
         } else {
             ToolResult(true, "Последние уведомления:\n" + latest.joinToString("\n"))
         }
+    }
+
+    private fun launchAppByName(appName: String): ToolResult = try {
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val matches = context.packageManager.queryIntentActivities(launcher, 0)
+            .filter { it.loadLabel(context.packageManager).toString().equals(appName.trim(), ignoreCase = true) }
+        val resolved = matches.singleOrNull()
+            ?: return ToolResult(false, if (matches.isEmpty()) "Не нашёл установленное приложение «$appName»." else "Нашлось несколько приложений с таким названием.")
+        val packageName = resolved.activityInfo.packageName
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
+            ?: return ToolResult(false, "Приложение «$appName» нельзя запустить.")
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(launchIntent)
+        ToolResult(true, "Открыл приложение «$appName».")
+    } catch (error: Exception) {
+        ToolResult(false, "Не удалось открыть приложение: ${error.message}")
     }
 
     private fun launchApp(packageName: String): ToolResult {
