@@ -25,6 +25,22 @@ class AdaptiveModelSelectorTest {
         assertTrue(result.explanation.contains("памят"))
     }
 
+    @Test fun entryLevelFourGbDeviceCanFitCompactQwenModelWithTwoGbFree() {
+        val compact = model("qwen2.5-1.5b-q4_0.gguf", 1_100_000_000)
+        val profile = DeviceCapabilityProfile(
+            4L * 1024 * 1024 * 1024,
+            2L * 1024 * 1024 * 1024,
+            4096,
+            8,
+            "arm64-v8a",
+            null,
+            false
+        )
+        val result = AdaptiveModelSelector.select(profile, listOf(compact))
+        assertEquals(compact, result.file)
+        assertEquals(1024, result.runtimeProfile.contextTokens)
+    }
+
     @Test fun highMemoryDeviceCanSelectLargerModel() {
         val small = model("qwen-1.5b-q4.gguf", 1_100_000_000)
         val large = model("gemma-4b-q4.gguf", 2_500_000_000)
