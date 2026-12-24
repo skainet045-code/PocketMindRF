@@ -27,12 +27,12 @@ jobs:
           packages: platform-tools
       - name: Install Android 17 preview SDK and pinned native toolchain
         run: |
-          sdkmanager --channel=3 --install "platforms;android-37" "build-tools;37.0.0" "cmake;3.31.6" "ndk;27.2.12479018"
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "cmake;3.31.6" "ndk;27.2.12479018"
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.11.1"
+          gradle-version: "8.10.2"
       - name: Generate official Gradle Wrapper
-        run: gradle wrapper --gradle-version 8.11.1 --distribution-type bin
+        run: gradle wrapper --gradle-version 8.10.2 --distribution-type bin
       - name: Commit generated wrapper to PR branch
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         run: |
@@ -40,7 +40,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties
           if ! git diff --cached --quiet; then
-            git commit -m "Add official Gradle 8.11.1 wrapper"
+            git commit -m "Add official Gradle 8.10.2 wrapper"
             git push origin HEAD:${{ github.head_ref }}
             curl --fail-with-body -X POST \
               -H "Accept: application/vnd.github+json" \
