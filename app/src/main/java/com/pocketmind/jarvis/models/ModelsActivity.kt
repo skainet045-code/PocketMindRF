@@ -33,6 +33,7 @@ class ModelsActivity : ComponentActivity() {
     private lateinit var status: TextView
     private lateinit var qwenProgress: ProgressBar
     private lateinit var voskProgress: ProgressBar
+    private lateinit var ocrProgress: ProgressBar
     private lateinit var embeddingProgress: ProgressBar
     private lateinit var embeddingStatus: TextView
     private lateinit var memoryIndexProgress: ProgressBar
@@ -50,11 +51,12 @@ class ModelsActivity : ComponentActivity() {
         status = TextView(this).apply { text = "Модели хранятся локально в памяти приложения." }
         qwenProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
         voskProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
+        ocrProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
         embeddingProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
         memoryIndexProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
         layout.addView(status)
         layout.addView(TextView(this).apply {
-            text = "Мульти-ИИ: диспетчер загружает одну GGUF за раз. Импортируйте дополнительные модели: имя файла с coder/code направляет запросы на программирование, translate/NLLB — на перевод. Vision: встроенный локальный анализ меток объектов и OCR латиницы; это не полноценное мультимодальное понимание и не распознавание кириллицы."
+            text = "Мульти-ИИ: диспетчер загружает одну GGUF за раз. Импортируйте дополнительные модели: имя файла с coder/code направляет запросы на программирование, translate/NLLB — на перевод. Vision: встроенный локальный анализ меток объектов и OCR латиницы и опционально кириллицы (Tesseract); это не полноценное мультимодальное понимание."
         })
         layout.addView(TextView(this).apply { text = "Qwen2.5 3B Instruct · Q4_K_M · около 2,1 ГБ" })
         layout.addView(TextView(this).apply {
@@ -109,6 +111,7 @@ class ModelsActivity : ComponentActivity() {
         modelInventory = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         layout.addView(modelInventory)
         layout.addView(TextView(this).apply { text = "Русский OCR · Tesseract tessdata_fast · около 4 МБ" })
+        layout.addView(ocrProgress, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         layout.addView(Button(this).apply {
             text = "Скачать русскую OCR-модель"
             setOnClickListener {
@@ -141,7 +144,7 @@ class ModelsActivity : ComponentActivity() {
             text = "Удалить голосовую модель Vosk"
             setOnClickListener {
                 workManager.cancelUniqueWork(VoskModelDownloadWorker.UNIQUE_WORK)
-                File(filesDir, "vosk-model-small-ru-0.22").deleteRecursively()
+                File(filesDir, VoskModelDownloadWorker.MODEL_DIRECTORY).deleteRecursively()
                 status.text = "Локальная модель Vosk удалена."
             }
         })
@@ -211,6 +214,7 @@ class ModelsActivity : ComponentActivity() {
         setContentView(ScrollView(this).apply { addView(layout) })
         observe(ModelDownloadWorker.UNIQUE_WORK, qwenProgress)
         observe(VoskModelDownloadWorker.UNIQUE_WORK, voskProgress)
+        observe(RussianOcrModelDownloadWorker.UNIQUE_WORK, ocrProgress)
         observe(EmbeddingModelDownloadWorker.UNIQUE_WORK, embeddingProgress)
         observeMemoryIndexing()
         refreshModelInventory()
