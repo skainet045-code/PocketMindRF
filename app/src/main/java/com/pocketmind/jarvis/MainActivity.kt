@@ -268,7 +268,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun tryEmbed(text: String, prefix: String): FloatArray? = try {
-        modelDispatcher.embedText(text, prefix)
+        // E5 inference is CPU-bound native work; never run it on Android's UI thread.
+        withContext(Dispatchers.Default) { modelDispatcher.embedText(text, prefix) }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
