@@ -69,14 +69,17 @@ class LocalModelDispatcher(context: Context) {
         check(LlamaBridge.isNativeLibraryAvailable()) {
             LlamaBridge.nativeLibraryLoadError() ?: "Нативная библиотека llama.cpp недоступна."
         }
+        val selection = AdaptiveModelSelector.select(DeviceCapabilityProfiler.profile(appContext), listOf(file), file)
+        require(selection.file != null) { selection.explanation }
+        val runtime = selection.runtimeProfile
         if (!LlamaBridge.isLoaded() || LlamaBridge.isEmbeddingModelLoaded() ||
-            loadedPath != file.absolutePath) {
+            loadedPath != file.absolutePath || loadedRuntimeProfile != runtime) {
             if (LlamaBridge.isLoaded()) LlamaBridge.close()
             loadedPath = null
-            val selection = AdaptiveModelSelector.select(DeviceCapabilityProfiler.profile(appContext), listOf(file), file)
-            require(selection.file != null) { selection.explanation }
-            LocalLlmEngine.loadModel(file, contextSize = selection.runtimeProfile.contextTokens, threads = selection.runtimeProfile.decodeThreads, batchThreads = selection.runtimeProfile.batchThreads, batchTokens = selection.runtimeProfile.batchTokens, ubatchTokens = selection.runtimeProfile.ubatchTokens)
+            loadedRuntimeProfile = null
+            LocalLlmEngine.loadModel(file, contextSize = runtime.contextTokens, threads = runtime.decodeThreads, batchThreads = runtime.batchThreads, batchTokens = runtime.batchTokens, ubatchTokens = runtime.ubatchTokens)
             loadedPath = file.absolutePath
+            loadedRuntimeProfile = runtime
         }
     }
 
@@ -89,8 +92,10 @@ class LocalModelDispatcher(context: Context) {
         if (!LlamaBridge.isEmbeddingModelLoaded() || loadedPath != file.absolutePath) {
             if (LlamaBridge.isLoaded()) LlamaBridge.close()
             loadedPath = null
+            loadedRuntimeProfile = null
             LocalLlmEngine.loadModel(file, contextSize = 512, threads = 2, embeddingMode = true)
             loadedPath = file.absolutePath
+            loadedRuntimeProfile = null
         }
         val vector = LlamaBridge.embed(prefix + text.take(3500))
         check(vector.size == EMBEDDING_DIMENSIONS && vector.all { it.isFinite() }) {
@@ -106,12 +111,15 @@ class LocalModelDispatcher(context: Context) {
             require(file.isFile && file.extension.equals("gguf", true)) {
                 "Локальная модель исчезла или имеет неверный формат. Откройте «Модели» и проверьте файлы."
             }
-            if (!LlamaBridge.isLoaded() || loadedPath != file.absolutePath) {
+            val runtime = dispatch.runtimeProfile ?: AdaptiveModelSelector.runtimeFor(DeviceCapabilityProfiler.profile(appContext))
+            if (!LlamaBridge.isLoaded() || LlamaBridge.isEmbeddingModelLoaded() ||
+                loadedPath != file.absolutePath || loadedRuntimeProfile != runtime) {
                 if (LlamaBridge.isLoaded()) LlamaBridge.close()
                 loadedPath = null
-                val runtime = dispatch.runtimeProfile ?: AdaptiveModelSelector.runtimeFor(DeviceCapabilityProfiler.profile(appContext))
+                loadedRuntimeProfile = null
                 LocalLlmEngine.loadModel(file, contextSize = runtime.contextTokens, threads = runtime.decodeThreads, batchThreads = runtime.batchThreads, batchTokens = runtime.batchTokens, ubatchTokens = runtime.ubatchTokens)
                 loadedPath = file.absolutePath
+                loadedRuntimeProfile = runtime
             }
             emitAll(LocalLlmEngine.generate(dispatch.prompt, maxTokens))
         }
@@ -131,12 +139,13 @@ class LocalModelDispatcher(context: Context) {
     companion object {
         private val nativeContextLock = Mutex()
         @Volatile private var loadedPath: String? = null
+        @Volatile private var loadedRuntimeProfile: ModelRuntimeProfile? = null
 
         const val EMBEDDING_MODEL_FILE = "multilingual-e5-small-q8_0.gguf"
         const val MIN_EMBEDDING_MODEL_BYTES = 100L * 1024L * 1024L
         const val EMBEDDING_MODEL_SHA256 = "0c8121ff78e59b264eff9e4744898d1f870e10387acbacc68a2ba0124a220635"
         const val EMBEDDING_DIMENSIONS = 384
-        fun clearLoadedPath() { loadedPath = null }
+        fun clearLoadedPath() { loadedPath = null; loadedRuntimeProfile = null }
     }
 }
 
