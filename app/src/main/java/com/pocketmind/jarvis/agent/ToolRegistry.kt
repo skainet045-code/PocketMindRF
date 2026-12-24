@@ -49,6 +49,34 @@ class ToolRegistry {
             allowedArguments = emptySet()
         ),
         ToolDefinition(
+            name = "dial_number",
+            description = "Open the dialer with the requested phone number; the user places the call",
+            risk = RiskLevel.ELEVATED,
+            requiresConfirmation = false,
+            allowedArguments = setOf("number")
+        ),
+        ToolDefinition(
+            name = "set_alarm",
+            description = "Open the clock app with the requested alarm time",
+            risk = RiskLevel.LOW,
+            requiresConfirmation = false,
+            allowedArguments = setOf("hour", "minute")
+        ),
+        ToolDefinition(
+            name = "navigate",
+            description = "Open a map route for the requested destination",
+            risk = RiskLevel.LOW,
+            requiresConfirmation = false,
+            allowedArguments = setOf("destination")
+        ),
+        ToolDefinition(
+            name = "read_notifications",
+            description = "Read recent notifications from this device",
+            risk = RiskLevel.HIGH,
+            requiresConfirmation = true,
+            allowedArguments = emptySet()
+        ),
+        ToolDefinition(
             name = "volume_mute",
             description = "Mute media volume",
             risk = RiskLevel.ELEVATED,
@@ -74,10 +102,23 @@ class ToolRegistry {
             val packageName = call.arguments["package"].orEmpty()
             if (!PACKAGE_NAME.matches(packageName)) return "Invalid package name."
         }
+        if (call.name == "dial_number") {
+            val number = call.arguments["number"].orEmpty()
+            if (!PHONE_NUMBER.matches(number) || number.count { it.isDigit() } !in 5..15) return "Invalid phone number."
+        }
+        if (call.name == "set_alarm") {
+            val hour = call.arguments["hour"]?.toIntOrNull() ?: return "Invalid alarm hour."
+            val minute = call.arguments["minute"]?.toIntOrNull() ?: return "Invalid alarm minute."
+            if (hour !in 0..23 || minute !in 0..59) return "Invalid alarm time."
+        }
+        if (call.name == "navigate" && call.arguments["destination"].orEmpty().isBlank()) {
+            return "Navigation destination is required."
+        }
         return null
     }
 
     private companion object {
         val PACKAGE_NAME = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$")
+        val PHONE_NUMBER = Regex("^\\+?[0-9]{5,15}$")
     }
 }
