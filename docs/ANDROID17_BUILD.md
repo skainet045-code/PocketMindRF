@@ -1,8 +1,10 @@
 # Android 17 and Galaxy A15 build notes
 
-## Toolchain compatibility decision
+## Stable SDK decision
 
-Android 17 uses API 37. Android's SDK setup documentation requires AGP 8.9.0-rc01 or newer for API 37. AGP 8.9 requires Gradle 8.11.1 or newer. This is incompatible with the requested Gradle 8.10.2 pin, so this branch uses Gradle 8.11.1, AGP 8.9.4, and Kotlin 2.2.20 instead. This preserves the requested AGP 8.7+ / Kotlin 2.1+ minimums and permits API 37.
+The GitHub Actions SDK repository available to this workflow did not expose the Android 17 API 37 preview package. To keep CI reproducible, the app compiles and targets stable API 36. This is compatible with Android 17 devices, but it does not opt into API-37-only target behavior changes. Move compileSdk/targetSdk to 37 once the stable Android 17 SDK package is available in the runner's SDK repository.
+
+The toolchain uses AGP 8.8.2, Kotlin 2.2.20 and Gradle 8.10.2. AGP 8.8 requires Gradle 8.10.2; Kotlin 2.2.20 supports this Gradle/AGP combination.
 
 ## Native configuration
 
@@ -14,4 +16,4 @@ Qwen2.5-3B-Instruct Q4_K_M is about 2.1 GB on disk. Model mapping, KV cache, And
 
 ## Wrapper bootstrap
 
-The committed scripts bootstrap Gradle 8.11.1 until the first CI run generates and commits the official gradle-wrapper.jar and standard scripts. CI verifies the JAR before executing the build, test, and lint tasks.
+The committed scripts bootstrap Gradle 8.10.2 until the first CI run generates and commits the official gradle-wrapper.jar and standard scripts. CI verifies the JAR before executing build, unit tests, and lint.
