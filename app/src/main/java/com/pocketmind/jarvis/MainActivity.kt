@@ -10,6 +10,7 @@ import android.content.Intent
 import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.view.View
 import android.view.ViewGroup
 import android.view.Gravity
 import android.widget.Button
@@ -167,7 +168,7 @@ class MainActivity : ComponentActivity() {
         ).apply { bottomMargin = dp(10) })
 
         transcriptScroll = ScrollView(this).apply {
-            fillViewport = true
+            isFillViewport = true
             clipToPadding = false
             isVerticalScrollBarEnabled = false
             setPadding(0, dp(4), 0, dp(12))
@@ -613,7 +614,7 @@ class MainActivity : ComponentActivity() {
             maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
             background = roundedBackground(Color.rgb(16, 20, 26), Color.rgb(39, 48, 61), 18)
-            setOnClickListener { maxLines = if (maxLines == 2) 12 else 2 }
+            setOnClickListener { chip.setMaxLines(if (chip.maxLines == 2) 12 else 2) }
         }
         val row = LinearLayout(this).apply {
             gravity = Gravity.START
