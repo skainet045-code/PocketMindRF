@@ -33,6 +33,7 @@ internal object DownloadSupport {
         else ForegroundInfo(id, notification)
         worker.setForeground(foreground)
 
+        val workerContext = currentCoroutineContext()
         destination.parentFile?.mkdirs()
         val temporary = File(destination.parentFile, destination.name + ".part")
         val request = Request.Builder().url(url).header("Accept-Encoding", "identity").build()
@@ -45,7 +46,7 @@ internal object DownloadSupport {
                 FileOutputStream(temporary).buffered().use { output ->
                     val buffer = ByteArray(1024 * 1024)
                     while (true) {
-                        currentCoroutineContext().ensureActive()
+                        workerContext.ensureActive()
                         val count = input.read(buffer)
                         if (count < 0) break
                         output.write(buffer, 0, count)
