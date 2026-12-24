@@ -149,7 +149,7 @@ class MainActivity : ComponentActivity() {
         topBar.addView(actionButton("СТАТУС", compact = true).apply {
             setOnClickListener {
                 diagnosticsView.visibility =
-                    if (diagnosticsView.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                    if (diagnosticsView.visibility == android.view.View.VISIBLE) android.view.View.GONE else android.view.View.VISIBLE
                 refreshSelfAwareness()
             }
         })
@@ -161,14 +161,14 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = roundedBackground(Color.rgb(18, 22, 29), Color.rgb(40, 49, 62), 16)
             text = "Самодиагностика: состояние не проверено."
-            visibility = View.GONE
+            visibility = android.view.View.GONE
         }
         root.addView(diagnosticsView, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(10) })
 
         transcriptScroll = ScrollView(this).apply {
-            isFillViewport = true
+            fillViewport = true
             clipToPadding = false
             isVerticalScrollBarEnabled = false
             setPadding(0, dp(4), 0, dp(12))
@@ -591,9 +591,9 @@ class MainActivity : ComponentActivity() {
             setTextColor(if (user) Color.rgb(245, 248, 252) else Color.rgb(222, 230, 240))
             setPadding(dp(15), dp(12), dp(15), dp(12))
             setLineSpacing(dp(2).toFloat(), 1.02f)
-            background = if (user) {
+            setBackground(if (user) {
                 roundedBackground(Color.rgb(31, 57, 82), Color.rgb(52, 91, 126), 20)
-            } else {
+            }) else {
                 roundedBackground(Color.rgb(18, 22, 29), Color.rgb(39, 48, 61), 20)
             }
             isTextSelectable = true
