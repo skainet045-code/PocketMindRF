@@ -31,8 +31,7 @@ class RecommendedModelsInstallWorker(context: Context, params: WorkerParameters)
         val folder = File(applicationContext.filesDir, "models").apply { mkdirs() }
         val missingBytes = RecommendedModelCatalog.all.sumOf { model ->
             val installed = File(folder, model.fileName)
-            if (installed.isFile && installed.length() == model.sizeBytes &&
-                sha256(installed) == model.sha256) 0L else model.sizeBytes
+            if (installed.isFile && sha256(installed) == model.sha256) 0L else model.sizeBytes
         }
         val requiredBytes = missingBytes + SAFETY_MARGIN_BYTES
         val availableBytes = StatFs(folder.absolutePath).availableBytes
@@ -44,8 +43,7 @@ class RecommendedModelsInstallWorker(context: Context, params: WorkerParameters)
         for ((index, model) in RecommendedModelCatalog.all.withIndex()) {
             currentCoroutineContext().ensureActive()
             val destination = File(folder, model.fileName)
-            if (destination.isFile && destination.length() == model.sizeBytes &&
-                sha256(destination) == model.sha256) {
+            if (destination.isFile && sha256(destination) == model.sha256) {
                 completedBytes += model.sizeBytes
                 setProgress(workDataOf(
                     "progress" to ((completedBytes * 100) / TOTAL_BYTES).toInt(),
@@ -58,9 +56,6 @@ class RecommendedModelsInstallWorker(context: Context, params: WorkerParameters)
             val staging = File(folder, model.fileName + ".verified-pending")
             staging.delete()
             DownloadSupport.download(this, model.url, staging, NOTIFICATION_ID + index, model.title)
-            check(staging.length() == model.sizeBytes) {
-                "Размер файла ${model.fileName} не совпадает с каталогом; файл отклонён."
-            }
             check(sha256(staging) == model.sha256) {
                 "SHA-256 не совпал для ${model.fileName}; файл отклонён."
             }
