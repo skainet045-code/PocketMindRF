@@ -303,9 +303,18 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeEmbed(
     // E5's trained input window is 512 tokens; reserve room for special tokens.
     count = std::min(count, 510);
     tokens.resize(static_cast<size_t>(count));
-    // Encoder-only models use llama_encode and do not maintain a decoder KV cache.
-    llama_batch batch = llama_batch_get_one(tokens.data(), count);
-    if (llama_encode(g_context, batch) != 0) return nullptr;
+    // Encoder-only models use the current extended batch API as well.
+    std::unique_ptr<llama_batch_ext, decltype(&llama_batch_ext_free)> batch(
+            llama_batch_ext_init(g_context), llama_batch_ext_free);
+    if (!batch) return nullptr;
+    for (int32_t i = 0; i < count; ++i) {
+        const int32_t index = llama_batch_ext_add_token(batch.get(), 0, tokens[static_cast<size_t>(i)]);
+        if (index < 0) return nullptr;
+        const llama_pos position = i;
+        if (!llama_batch_ext_set_pos(batch.get(), index, &position) ||
+            !llama_batch_ext_set_output_embd(batch.get(), index, true)) return nullptr;
+    }
+    if (llama_process(g_context, LLAMA_PROCESS_TYPE_ENCODE, batch.get()) != 0) return nullptr;
 
     const float *embedding = llama_get_embeddings_seq(g_context, 0);
     const int32_t dimensions = llama_model_n_embd_out(g_model);
