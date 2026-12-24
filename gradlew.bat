@@ -6,7 +6,7 @@ if exist "%WRAPPER_JAR%" (
   java -classpath "%WRAPPER_JAR%" org.gradle.wrapper.GradleWrapperMain %*
   exit /b %ERRORLEVEL%
 )
-set VERSION=8.11.1
+set VERSION=8.10.2
 if "%GRADLE_USER_HOME%"=="" set GRADLE_USER_HOME=%USERPROFILE%\.gradle
 set DIST_HOME=%GRADLE_USER_HOME%\pocketmind-bootstrap\gradle-%VERSION%
 if not exist "%DIST_HOME%\bin\gradle.bat" (
