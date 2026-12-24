@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <limits>
 #include <mutex>
+#include <memory>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -11,9 +13,9 @@
 
 namespace {
 constexpr const char *TAG = "PocketMindLLM";
-constexpr int32_t CONTEXT_TOKENS = 4096;
-constexpr int32_t MAX_PROMPT_TOKENS = 3584;
-constexpr int32_t MAX_BATCH_TOKENS = 512;
+constexpr int32_t CONTEXT_TOKENS = 1024;
+constexpr int32_t MAX_PROMPT_TOKENS = 768;
+constexpr int32_t MAX_BATCH_TOKENS = 256;
 constexpr int32_t MAX_GENERATION_TOKENS = 512;
 std::mutex g_mutex;
 std::atomic<bool> g_cancel_requested{false};
@@ -63,13 +65,50 @@ bool next_codepoint(const std::string &bytes, size_t &offset, uint32_t &codepoin
     return true;
 }
 
-bool emit_utf16(JNIEnv *env, jobject callback, jmethodID method, const std::vector<jchar> &units) {
-    if (units.empty()) return true;
-    jstring text = env->NewString(units.data(), static_cast<jsize>(units.size()));
-    if (!text) return false;
-    env->CallVoidMethod(callback, method, text);
-    env->DeleteLocalRef(text);
+// JNI calls originate from the Java-created inference worker, so this JNIEnv
+// is already attached. Send complete UTF-8 code-point sequences as byte arrays;
+// Java's modified UTF-8 rules are never involved.
+bool emit_utf8(JNIEnv *env, jobject callback, jmethodID method, const std::string &bytes) {
+    if (bytes.empty()) return true;
+    if (bytes.size() > static_cast<size_t>(std::numeric_limits<jsize>::max())) return false;
+    jbyteArray data = env->NewByteArray(static_cast<jsize>(bytes.size()));
+    if (!data) return false;
+    env->SetByteArrayRegion(data, 0, static_cast<jsize>(bytes.size()),
+                            reinterpret_cast<const jbyte *>(bytes.data()));
+    if (!env->ExceptionCheck()) env->CallVoidMethod(callback, method, data);
+    env->DeleteLocalRef(data);
     return !env->ExceptionCheck();
+}
+
+size_t complete_utf8_prefix(const std::string &bytes) {
+    size_t offset = 0;
+    while (offset < bytes.size()) {
+        const uint8_t lead = static_cast<uint8_t>(bytes[offset]);
+        const size_t length = lead <= 0x7f ? 1 :
+            (lead >= 0xc2 && lead <= 0xdf ? 2 :
+            (lead >= 0xe0 && lead <= 0xef ? 3 :
+            (lead >= 0xf0 && lead <= 0xf4 ? 4 : 1)));
+        if (bytes.size() - offset < length) break;
+        bool valid = true;
+        for (size_t i = 1; i < length; ++i) {
+            if ((static_cast<uint8_t>(bytes[offset + i]) & 0xc0) != 0x80) {
+                valid = false;
+                break;
+            }
+        }
+        if (valid && length == 3) {
+            const uint8_t second = static_cast<uint8_t>(bytes[offset + 1]);
+            valid = !(lead == 0xe0 && second < 0xa0) && !(lead == 0xed && second >= 0xa0);
+        }
+        if (valid && length == 4) {
+            const uint8_t second = static_cast<uint8_t>(bytes[offset + 1]);
+            valid = !(lead == 0xf0 && second < 0x90) && !(lead == 0xf4 && second >= 0x90);
+        }
+        // Invalid bytes are passed through as a complete one-byte sequence;
+        // Kotlin's UTF-8 decoder replaces malformed input safely.
+        offset += valid ? length : 1;
+    }
+    return offset;
 }
 
 
@@ -138,7 +177,7 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
 
     jclass callback_class = env->GetObjectClass(callback);
     if (!callback_class) return fail(env, "Token callback class unavailable.");
-    jmethodID on_token = env->GetMethodID(callback_class, "onToken", "(Ljava/lang/String;)V");
+    jmethodID on_token = env->GetMethodID(callback_class, "onToken", "([B)V");
     env->DeleteLocalRef(callback_class);
     if (!on_token) return fail(env, "Token callback method unavailable.");
 
@@ -157,52 +196,84 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
     if (count <= 0 || count > MAX_PROMPT_TOKENS)
         return fail(env, "Prompt exceeds the 3584-token input budget.");
     tokens.resize(static_cast<size_t>(count));
+    // Each request starts from a clean KV/memory state and sampler history.
     llama_memory_clear(llama_get_memory(g_context), true);
     llama_sampler_reset(g_sampler);
 
+    std::unique_ptr<llama_batch_ext, decltype(&llama_batch_ext_free)> batch(
+            llama_batch_ext_init(g_context), llama_batch_ext_free);
+    if (!batch) return fail(env, "Не удалось выделить llama batch.");
+
+    llama_pos position = 0;
     for (int32_t offset = 0; offset < count; offset += MAX_BATCH_TOKENS) {
         if (g_cancel_requested.load(std::memory_order_relaxed)) return nullptr;
+        llama_batch_ext_clear(batch.get());
         const int32_t chunk = std::min(MAX_BATCH_TOKENS, count - offset);
-        llama_batch batch = llama_batch_get_one(tokens.data() + offset, chunk);
-        if (llama_decode(g_context, batch) != 0)
-            return fail(env, "llama_decode failed while processing prompt.");
+        for (int32_t i = 0; i < chunk; ++i) {
+            const int32_t index = llama_batch_ext_add_token(batch.get(), 0, tokens[offset + i]);
+            if (index < 0) return fail(env, "Не удалось добавить токен промпта в batch.");
+            const llama_pos token_position = position++;
+            if (!llama_batch_ext_set_pos(batch.get(), index, &token_position) ||
+                !llama_batch_ext_set_output_logits(batch.get(), index, offset + i == count - 1)) {
+                return fail(env, "Не удалось настроить позицию/logits токена промпта.");
+            }
+        }
+        const int32_t decode_result = llama_process(
+                g_context, LLAMA_PROCESS_TYPE_DECODE, batch.get());
+        if (decode_result != 0) {
+            __android_log_print(ANDROID_LOG_ERROR, TAG, "Prompt prefill failed: %d", decode_result);
+            return fail(env, decode_result == 1
+                    ? "Недостаточно места в KV-кэше для промпта. Уменьшите историю чата."
+                    : "llama_process завершился ошибкой при обработке промпта.");
+        }
     }
 
     const int32_t limit = std::clamp(max_tokens, 1, MAX_GENERATION_TOKENS);
     char piece[1024];
     std::string pending_utf8;
     for (int32_t i = 0; i < limit; ++i) {
-        if (g_cancel_requested.load(std::memory_order_relaxed)) return nullptr;
+        if (g_cancel_requested.load(std::memory_order_relaxed)) break;
         const llama_token token = llama_sampler_sample(g_sampler, g_context, -1);
         llama_sampler_accept(g_sampler, token);
-        if (llama_vocab_is_eog(vocab, token)) break;
+        // Qwen's <|im_end|> and <|endoftext|> map to EOT/EOS. The vocabulary
+        // EOG predicate also covers model-specific end-of-generation tokens.
+        if (llama_vocab_is_eog(vocab, token) ||
+            token == llama_vocab_eot(vocab) || token == llama_vocab_eos(vocab)) break;
+
         const int32_t size = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
+        if (size < 0) {
+            return fail(env, "Не удалось преобразовать сгенерированный токен в UTF-8.");
+        }
         if (size > 0) {
             pending_utf8.append(piece, static_cast<size_t>(size));
-            size_t offset = 0;
-            std::vector<jchar> utf16;
-            while (offset < pending_utf8.size()) {
-                uint32_t codepoint = 0;
-                if (!next_codepoint(pending_utf8, offset, codepoint)) break;
-                if (codepoint <= 0xffff) {
-                    utf16.push_back(static_cast<jchar>(codepoint));
-                } else {
-                    codepoint -= 0x10000;
-                    utf16.push_back(static_cast<jchar>(0xd800 + (codepoint >> 10)));
-                    utf16.push_back(static_cast<jchar>(0xdc00 + (codepoint & 0x3ff)));
+            const size_t complete = complete_utf8_prefix(pending_utf8);
+            if (complete > 0) {
+                if (!emit_utf8(env, callback, on_token, pending_utf8.substr(0, complete))) {
+                    if (env->ExceptionCheck()) env->ExceptionClear();
+                    return fail(env, "Ошибка JNI при передаче UTF-8 токена в Kotlin.");
                 }
+                pending_utf8.erase(0, complete);
             }
-            if (!emit_utf16(env, callback, on_token, utf16))
-                return fail(env, "Token callback raised an exception.");
-            pending_utf8.erase(0, offset);
         }
-        llama_batch next = llama_batch_get_one(const_cast<llama_token *>(&token), 1);
-        if (llama_decode(g_context, next) != 0) break;
+
+        llama_batch_ext_clear(batch.get());
+        const int32_t index = llama_batch_ext_add_token(batch.get(), 0, token);
+        if (index < 0) return fail(env, "Не удалось добавить токен ответа в batch.");
+        const llama_pos token_position = position++;
+        if (!llama_batch_ext_set_pos(batch.get(), index, &token_position) ||
+            !llama_batch_ext_set_output_logits(batch.get(), index, true)) {
+            return fail(env, "Не удалось настроить batch следующего токена.");
+        }
+        const int32_t decode_result = llama_process(
+                g_context, LLAMA_PROCESS_TYPE_DECODE, batch.get());
+        if (decode_result != 0) {
+            __android_log_print(ANDROID_LOG_ERROR, TAG, "Token decode failed at %d: %d", i, decode_result);
+            return fail(env, "llama_process завершился ошибкой во время генерации токена.");
+        }
     }
-    if (!pending_utf8.empty()) {
-        const std::vector<jchar> replacement_character{static_cast<jchar>(0xfffd)};
-        if (!emit_utf16(env, callback, on_token, replacement_character))
-            return fail(env, "Token callback raised an exception.");
+    if (!pending_utf8.empty() && !emit_utf8(env, callback, on_token, pending_utf8)) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return fail(env, "Ошибка JNI при передаче последнего UTF-8 фрагмента.");
     }
     return nullptr;
 }
