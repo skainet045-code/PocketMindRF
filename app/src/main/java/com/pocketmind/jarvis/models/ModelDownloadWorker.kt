@@ -10,7 +10,7 @@ import java.io.File
 
 class ModelDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = try {
-        val folder = File(applicationContext.getExternalFilesDir(null) ?: applicationContext.filesDir, "models")
+        val folder = File(applicationContext.filesDir, "models")
         val model = File(folder, MODEL_FILE)
         DownloadSupport.download(this, MODEL_URL, model, 4101, "Qwen2.5 3B Instruct Q4_K_M")
         check(sha256(model) == EXPECTED_SHA256) { "Qwen GGUF checksum mismatch; the downloaded file was rejected." }
