@@ -242,6 +242,7 @@ class ModelsActivity : ComponentActivity() {
         embeddingStatus.text = if (verified && file.isFile && file.length() >= LocalModelDispatcher.MIN_EMBEDDING_MODEL_BYTES) {
             "Семантическая модель установлена · ${file.length() / (1024 * 1024)} МБ"
         } else "Семантическая модель не установлена · доступен лексический поиск"
+        refreshMemoryIndexStatus()
     }
 
     private fun refreshModelInventory() {
