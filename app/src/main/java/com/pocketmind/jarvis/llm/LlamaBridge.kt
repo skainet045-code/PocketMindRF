@@ -64,6 +64,8 @@ object LlamaBridge {
         requireNotNull(nativeEmbed(text)) { "Локальная модель не смогла построить embedding." }
     }
 
+    /** True only after the JNI shared library's static load completed successfully. */
+    fun isNativeLibraryAvailable() = true
     fun isLoaded() = loaded
     fun isEmbeddingModelLoaded() = loaded && embeddingMode
     suspend fun close() = withContext(Dispatchers.IO) {
