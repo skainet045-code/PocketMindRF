@@ -101,7 +101,7 @@ object SearchResultParser {
             uri.port == 443 && scheme == "https" -> -1
             else -> uri.port
         }
-        val cleanQuery = uri.rawQuery.orEmpty().split('&').filter { part ->
+        val cleanQuery = uri.query.orEmpty().split('&').filter { part ->
             val key = part.substringBefore('=').lowercase()
             !key.startsWith("utm_") && key !in trackingParameters
         }.joinToString("&")
