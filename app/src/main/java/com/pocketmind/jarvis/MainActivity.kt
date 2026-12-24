@@ -1,6 +1,9 @@
 package com.pocketmind.jarvis
 
 import android.Manifest
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.app.AlertDialog
 import androidx.activity.ComponentActivity
 import android.content.Intent
@@ -8,6 +11,7 @@ import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.ViewGroup
+import android.view.Gravity
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -16,6 +20,9 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.pocketmind.jarvis.agent.AgentCore
 import com.pocketmind.jarvis.agent.CognitiveEngine
@@ -47,7 +54,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 class MainActivity : ComponentActivity() {
-    private lateinit var transcript: TextView
+    private lateinit var transcript: LinearLayout
+    private lateinit var transcriptScroll: ScrollView
+    private var activeBubble: TextView? = null
     private lateinit var diagnosticsView: TextView
     private lateinit var promptInput: EditText
     private lateinit var memory: MemoryStore
@@ -109,50 +118,117 @@ class MainActivity : ComponentActivity() {
         speech = VoskSpeechController(this)
         agentCore = AgentCore(ToolRegistry(), AndroidToolExecutor(this))
 
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 32, 20, 20) }
-        root.addView(TextView(this).apply { text = "PocketMind JARVIS · локальный режим"; textSize = 21f })
-        diagnosticsView = TextView(this).apply { textSize = 12f; setPadding(4, 8, 4, 8); text = "Самодиагностика: нажмите «Состояние»." }
-        root.addView(diagnosticsView)
-        val scroll = ScrollView(this)
-        transcript = TextView(this).apply {
-            textSize = 16f
-            setPadding(4, 16, 4, 16)
-            text = "История хранится на устройстве. Выберите модель на экране «Модели»."
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = Color.rgb(9, 11, 14)
+        window.navigationBarColor = Color.rgb(9, 11, 14)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(9, 11, 14))
+            clipToPadding = false
         }
-        scroll.addView(transcript)
-        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        promptInput = EditText(this).apply { hint = "Напишите сообщение…"; minLines = 2; maxLines = 5 }
-        root.addView(promptInput)
-        root.addView(LinearLayout(this).apply {
+
+        val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(Button(this@MainActivity).apply {
-                text = "Отправить"; setOnClickListener { sendMessage() }
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(Button(this@MainActivity).apply {
-                text = "Стоп"
-                isEnabled = false
-                stopGenerationButton = this
-                setOnClickListener {
-                    generationJob?.cancel()
-                    isEnabled = false
-                }
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(Button(this@MainActivity).apply {
-                text = "Слушать"
-                microphoneButton = this
-                setOnClickListener { requestMicrophone() }
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(Button(this@MainActivity).apply {
-                text = "Фото"; setOnClickListener { imagePicker.launch(arrayOf("image/*")) }
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(Button(this@MainActivity).apply {
-                text = "Модели"; setOnClickListener { startActivity(Intent(this@MainActivity, ModelsActivity::class.java)) }
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(Button(this@MainActivity).apply {
-                text = "Состояние"; setOnClickListener { refreshSelfAwareness() }
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(8), dp(2), dp(12))
+        }
+        topBar.addView(TextView(this).apply {
+            text = "POCKETMIND  /  JARVIS"
+            textSize = 16f
+            setTextColor(Color.rgb(235, 241, 248))
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            letterSpacing = 0.06f
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        topBar.addView(actionButton("МОДЕЛИ", compact = true).apply {
+            setOnClickListener { startActivity(Intent(this@MainActivity, ModelsActivity::class.java)) }
         })
+        topBar.addView(actionButton("СТАТУС", compact = true).apply {
+            setOnClickListener {
+                diagnosticsView.visibility =
+                    if (diagnosticsView.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                refreshSelfAwareness()
+            }
+        })
+        root.addView(topBar)
+
+        diagnosticsView = TextView(this).apply {
+            textSize = 11f
+            setTextColor(Color.rgb(171, 185, 202))
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = roundedBackground(Color.rgb(18, 22, 29), Color.rgb(40, 49, 62), 16)
+            text = "Самодиагностика: состояние не проверено."
+            visibility = View.GONE
+        }
+        root.addView(diagnosticsView, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(10) })
+
+        transcriptScroll = ScrollView(this).apply {
+            fillViewport = true
+            clipToPadding = false
+            isVerticalScrollBarEnabled = false
+            setPadding(0, dp(4), 0, dp(12))
+        }
+        transcript = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(8), dp(2), dp(12))
+        }
+        transcriptScroll.addView(transcript)
+        root.addView(transcriptScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        addMessageBubble("История хранится на устройстве. Выберите модель на экране «Модели».", user = false)
+
+        val composer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, dp(2))
+        }
+        promptInput = EditText(this).apply {
+            hint = "Напишите сообщение…"
+            minLines = 1
+            maxLines = 4
+            textSize = 15f
+            setTextColor(Color.rgb(237, 242, 248))
+            setHintTextColor(Color.rgb(116, 130, 148))
+            setPadding(dp(15), dp(12), dp(15), dp(12))
+            background = roundedBackground(Color.rgb(18, 22, 29), Color.rgb(43, 53, 67), 22)
+            setSingleLine(false)
+        }
+        composer.addView(promptInput, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        composer.addView(actionButton("📷").apply {
+            contentDescription = "Выбрать фото"
+            setOnClickListener { imagePicker.launch(arrayOf("image/*")) }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(6) })
+        microphoneButton = actionButton("🎙").apply {
+            contentDescription = "Слушать"
+            setOnClickListener { requestMicrophone() }
+        }
+        composer.addView(microphoneButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(4) })
+        stopGenerationButton = actionButton("➤", primary = true).apply {
+            contentDescription = "Отправить"
+            setOnClickListener {
+                if (generationJob?.isActive == true) {
+                    generationJob?.cancel()
+                    text = "➤"
+                    isEnabled = true
+                } else {
+                    sendMessage()
+                }
+            }
+        }
+        composer.addView(stopGenerationButton, LinearLayout.LayoutParams(dp(52), dp(52)).apply { leftMargin = dp(6) })
+        root.addView(composer)
+
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val status = insets.getInsets(WindowInsetsCompat.Type.statusBars())
+            val navigation = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            view.setPadding(dp(18), status.top + dp(6), dp(18), maxOf(navigation.bottom, ime.bottom) + dp(10))
+            insets
+        }
         setContentView(root)
+        ViewCompat.requestApplyInsets(root)
         refreshSelfAwareness()
     }
 
@@ -247,6 +323,7 @@ class MainActivity : ComponentActivity() {
         }
         generationJob = lifecycleScope.launch {
             stopGenerationButton.isEnabled = true
+            stopGenerationButton.text = "■"
             try {
                 val queryEmbedding = if (memory.hasSemanticMemories()) {
                     tryEmbed(userText, "query: ")
@@ -285,7 +362,8 @@ class MainActivity : ComponentActivity() {
             } catch (error: Exception) {
                 appendTranscript("\nОшибка: ${error.message}\n\n")
             } finally {
-                stopGenerationButton.isEnabled = false
+                stopGenerationButton.isEnabled = true
+                stopGenerationButton.text = "➤"
                 generationJob = null
                 refreshSelfAwareness()
             }
@@ -465,7 +543,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 listening = true
-                microphoneButton.text = "Остановить"
+                microphoneButton.text = "■"
                 refreshSelfAwareness()
                 toast("Vosk слушает. Нажмите «Остановить», чтобы завершить запись.")
             }.onFailure { toast(it.message ?: "Не удалось запустить Vosk."); refreshSelfAwareness() }
@@ -476,11 +554,99 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             speech.stop()
             listening = false
-            runOnUiThread { microphoneButton.text = "Слушать"; refreshSelfAwareness() }
+            runOnUiThread { microphoneButton.text = "🎙"; refreshSelfAwareness() }
         }
     }
 
-    private fun appendTranscript(text: String) { transcript.append(text) }
+    private fun appendTranscript(text: String) {
+        if (text.isEmpty()) return
+        when {
+            text.startsWith("Вы: ") -> addMessageBubble(text.removePrefix("Вы: ").trimEnd(), user = true)
+            text.startsWith("JARVIS: ") -> addMessageBubble(text.removePrefix("JARVIS: ").trimEnd(), user = false)
+            text.startsWith("[Vision:") || text.startsWith("[Диспетчер:") ||
+                text.startsWith("[Самопроверка:") || text.startsWith("\n[Самопроверка:") ->
+                addSystemChip(text.trim())
+            else -> {
+                val current = activeBubble
+                if (current != null) current.append(text)
+                else if (text.isNotBlank()) addSystemChip(text.trim())
+            }
+        }
+        transcriptScroll.post { transcriptScroll.fullScroll(ViewGroup.FOCUS_DOWN) }
+    }
+
+    private fun addMessageBubble(message: String, user: Boolean) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = if (user) Gravity.END else Gravity.START
+            setPadding(0, 0, 0, dp(10))
+        }
+        val bubble = TextView(this).apply {
+            text = message
+            textSize = 15f
+            setTextColor(if (user) Color.rgb(245, 248, 252) else Color.rgb(222, 230, 240))
+            setPadding(dp(15), dp(12), dp(15), dp(12))
+            setLineSpacing(dp(2).toFloat(), 1.02f)
+            background = if (user) {
+                roundedBackground(Color.rgb(31, 57, 82), Color.rgb(52, 91, 126), 20)
+            } else {
+                roundedBackground(Color.rgb(18, 22, 29), Color.rgb(39, 48, 61), 20)
+            }
+            isTextSelectable = true
+        }
+        val maxWidth = (resources.displayMetrics.widthPixels * 0.82f).toInt()
+        row.addView(bubble, LinearLayout.LayoutParams(maxWidth, ViewGroup.LayoutParams.WRAP_CONTENT))
+        transcript.addView(row)
+        activeBubble = bubble
+    }
+
+    private fun addSystemChip(message: String) {
+        if (message.isBlank()) return
+        val chip = TextView(this).apply {
+            text = message
+            textSize = 11f
+            setTextColor(Color.rgb(156, 173, 193))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = roundedBackground(Color.rgb(16, 20, 26), Color.rgb(39, 48, 61), 18)
+        }
+        val row = LinearLayout(this).apply {
+            gravity = Gravity.START
+            setPadding(0, 0, 0, dp(8))
+            addView(chip, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        transcript.addView(row)
+        activeBubble = null
+    }
+
+    private fun actionButton(label: String, primary: Boolean = false, compact: Boolean = false): Button =
+        Button(this).apply {
+            text = label
+            textSize = if (compact) 10f else 18f
+            isAllCaps = false
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = if (compact) dp(38) else dp(46)
+            minimumHeight = minHeight
+            setPadding(if (compact) dp(10) else dp(4), 0, if (compact) dp(10) else dp(4), 0)
+            setTextColor(if (primary) Color.WHITE else Color.rgb(204, 216, 231))
+            background = if (primary) {
+                roundedBackground(Color.rgb(48, 111, 166), Color.rgb(71, 143, 201), 28)
+            } else {
+                roundedBackground(Color.rgb(24, 30, 39), Color.rgb(45, 55, 70), 22)
+            }
+        }
+
+    private fun roundedBackground(fill: Int, stroke: Int, radiusDp: Int): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(fill)
+            cornerRadius = dp(radiusDp).toFloat()
+            setStroke(dp(1), stroke)
+        }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 
     override fun onNewIntent(intent: Intent) {
