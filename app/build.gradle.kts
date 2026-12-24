@@ -44,7 +44,13 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     lint { abortOnError = true; checkReleaseBuilds = false }
-    packaging { jniLibs { useLegacyPackaging = true } }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            // llama.cpp and Tesseract4Android both may ship the shared C++ runtime.
+            pickFirsts += "**/libc++_shared.so"
+        }
+    }
 }
 
 dependencies {
@@ -59,6 +65,6 @@ dependencies {
     implementation("com.google.mlkit:image-labeling:17.0.9")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     // Maintained Tesseract 5 Android wrapper; rus.traineddata is downloaded on demand.
-    implementation("com.github.adaptech-cz.Tesseract4Android:tesseract4android:4.9.0")
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     testImplementation("junit:junit:4.13.2")
 }
