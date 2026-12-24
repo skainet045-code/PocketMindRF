@@ -62,7 +62,7 @@ class AgentPlanner {
     private fun rankMemories(memories: List<MemoryRecord>, query: String): List<MemoryRecord> {
         val queryTerms = terms(query)
         if (queryTerms.isEmpty()) return memories.sortedByDescending { it.timestamp }
-        return memories.mapIndexed { index, memory ->
+        val ranked = memories.mapIndexed { index, memory ->
             val memoryTerms = terms("${memory.key} ${memory.value}")
             val overlap = queryTerms.count { it in memoryTerms }
             val phraseBonus = if (query.isNotBlank() &&
@@ -73,6 +73,8 @@ class AgentPlanner {
                 .thenByDescending { it.first.timestamp }
                 .thenBy { it.third })
             .map { it.first }
+        // Preserve the prior "show recent notes" behavior when no lexical match exists.
+        return if (ranked.isEmpty()) memories else ranked
     }
 
     private fun terms(text: String): Set<String> =
