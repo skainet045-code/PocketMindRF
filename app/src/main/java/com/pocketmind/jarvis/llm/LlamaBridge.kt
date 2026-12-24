@@ -18,6 +18,7 @@ object LlamaBridge {
 
     private external fun nativeLoadModel(path: String, contextSize: Int, threads: Int): String?
     private external fun nativeGenerate(prompt: String, maxTokens: Int, callback: TokenCallback): String?
+    private external fun nativeCancel()
     private external fun nativeClose()
 
     suspend fun loadModel(file: File, contextSize: Int = 4096, threads: Int = 4) {
@@ -33,12 +34,21 @@ object LlamaBridge {
     fun generate(prompt: String, maxTokens: Int = 256): Flow<String> = callbackFlow {
         check(loaded) { "Сначала загрузите GGUF-модель." }
         require(prompt.isNotBlank()) { "Запрос пуст." }
-        withContext(Dispatchers.IO) {
-            val error = nativeGenerate(prompt, maxTokens.coerceIn(1, 512), TokenCallback { trySend(it) })
-            check(error == null) { error ?: "Ошибка генерации." }
+        val worker = Thread({
+            val error = runCatching {
+                nativeGenerate(prompt, maxTokens.coerceIn(1, 512), TokenCallback { trySend(it) })
+            }.getOrElse { it.message ?: "Ошибка генерации." }
+            if (error != null) close(IllegalStateException(error))
+            else close()
+        }, "PocketMindInference").apply {
+            isDaemon = true
+            start()
         }
-        close()
-        awaitClose { }
+        awaitClose {
+            // JNI runs synchronously on its own thread; cancellation must cross the JNI boundary.
+            nativeCancel()
+            worker.interrupt()
+        }
     }.buffer(Channel.UNLIMITED)
 
     fun isLoaded() = loaded
