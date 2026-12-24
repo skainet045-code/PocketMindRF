@@ -19,6 +19,27 @@ class VoiceCommandParserTest {
     }
 
     @Test
+    fun parsesOnlySequencesOfExplicitCommands() {
+        val plan = VoiceCommandParser.parsePlan("Включи фонарик и выключи фонарик потом включи вспышку")
+        assertEquals(listOf("torch_on", "torch_off", "torch_on"), plan?.map { it.name })
+        assertEquals(3, plan?.map { it.id }?.toSet()?.size)
+    }
+
+    @Test
+    fun rejectsWholePlanWhenAnySegmentIsUnknown() {
+        assertNull(VoiceCommandParser.parsePlan("Включи фонарик и открой камеру"))
+        assertNull(VoiceCommandParser.parsePlan("Включи фонарик и"))
+        assertNull(VoiceCommandParser.parsePlan("Сделай что-нибудь полезное"))
+    }
+
+    @Test
+    fun boundsPlanLength() {
+        assertNull(VoiceCommandParser.parsePlan(
+            "включи фонарик и выключи фонарик и включи фонарик и выключи фонарик и включи фонарик и выключи фонарик и включи фонарик"
+        ))
+    }
+
+    @Test
     fun doesNotInterpretAmbiguousOrEmbeddedTextAsCommand() {
         assertNull(VoiceCommandParser.parse("Можешь включить фонарик?"))
         assertNull(VoiceCommandParser.parse("Когда включи фонарик будет полезно"))
