@@ -15,12 +15,21 @@ class EmbeddingModelDownloadWorker(context: Context, params: WorkerParameters) :
         val model = File(folder, MODEL_FILE)
         DownloadSupport.download(this, MODEL_URL, model, 4103, "Multilingual E5 small · memory embeddings")
         check(sha256(model) == EXPECTED_SHA256) {
+            model.delete()
             "Embedding model SHA-256 mismatch; the downloaded file was rejected."
         }
+        applicationContext.getSharedPreferences("pocketmind_models", Context.MODE_PRIVATE)
+            .edit().putString("embedding_model_sha256", EXPECTED_SHA256).apply()
         Result.success()
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
+        val candidate = File(applicationContext.filesDir, "models/$MODEL_FILE")
+        if (candidate.isFile && runCatching { sha256(candidate) }.getOrNull() != EXPECTED_SHA256) {
+            candidate.delete()
+            applicationContext.getSharedPreferences("pocketmind_models", Context.MODE_PRIVATE)
+                .edit().remove("embedding_model_sha256").apply()
+        }
         if (runAttemptCount < 3) Result.retry() else Result.failure()
     }
 
