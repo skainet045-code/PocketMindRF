@@ -40,6 +40,15 @@ class VoiceCommandParserTest {
     }
 
     @Test
+    fun parsesLocalPhoneAndNavigationCommands() {
+        assertEquals("dial_number", VoiceCommandParser.parse("Позвони +79991234567")?.name)
+        assertEquals("set_alarm", VoiceCommandParser.parse("Поставь будильник на 07:30")?.name)
+        assertEquals("navigate", VoiceCommandParser.parse("Построй маршрут до Красной площади")?.name)
+        assertEquals("read_notifications", VoiceCommandParser.parse("Прочитай уведомления")?.name)
+        assertEquals("launch_app", VoiceCommandParser.parse("Открой карты")?.name)
+    }
+
+    @Test
     fun doesNotInterpretAmbiguousOrEmbeddedTextAsCommand() {
         assertNull(VoiceCommandParser.parse("Можешь включить фонарик?"))
         assertNull(VoiceCommandParser.parse("Когда включи фонарик будет полезно"))
