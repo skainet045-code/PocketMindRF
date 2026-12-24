@@ -79,39 +79,45 @@ class AndroidToolExecutor(private val context: Context) {
         }
     }
 
-    private fun dialNumber(number: String): ToolResult = try {
+    private fun dialNumber(number: String): ToolResult {
         val safeNumber = number.filter { it.isDigit() || it == '+' }
         if (safeNumber.count { it.isDigit() } !in 5..15) return ToolResult(false, "Неверный номер телефона.")
-        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$safeNumber"))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
-        ToolResult(true, "Открыл номер в звонилке. Для вызова нажмите кнопку звонка.")
-    } catch (error: Exception) {
-        ToolResult(false, "Не удалось открыть звонилку: ${error.message}")
+        return try {
+            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$safeNumber"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            ToolResult(true, "Открыл номер в звонилке. Для вызова нажмите кнопку звонка.")
+        } catch (error: Exception) {
+            ToolResult(false, "Не удалось открыть звонилку: ${error.message}")
+        }
     }
 
-    private fun setAlarm(hour: Int?, minute: Int?): ToolResult = try {
+    private fun setAlarm(hour: Int?, minute: Int?): ToolResult {
         if (hour == null || minute == null || hour !in 0..23 || minute !in 0..59) {
             return ToolResult(false, "Укажите время будильника в формате ЧЧ:ММ.")
         }
-        val intent = Intent(AlarmClock.ACTION_SET_ALARM)
-            .putExtra(AlarmClock.EXTRA_HOUR, hour)
-            .putExtra(AlarmClock.EXTRA_MINUTES, minute)
-            .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
-        ToolResult(true, "Открыл приложение часов с будильником на %02d:%02d.".format(hour, minute))
-    } catch (error: Exception) {
-        ToolResult(false, "Не удалось открыть будильник: ${error.message}")
+        return try {
+            val intent = Intent(AlarmClock.ACTION_SET_ALARM)
+                .putExtra(AlarmClock.EXTRA_HOUR, hour)
+                .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            ToolResult(true, "Открыл приложение часов с будильником на %02d:%02d.".format(hour, minute))
+        } catch (error: Exception) {
+            ToolResult(false, "Не удалось открыть будильник: ${error.message}")
+        }
     }
 
-    private fun navigate(destination: String): ToolResult = try {
+    private fun navigate(destination: String): ToolResult {
         if (destination.isBlank()) return ToolResult(false, "Не указан пункт назначения.")
-        val uri = Uri.parse("geo:0,0?q=" + Uri.encode(destination.take(120)))
-        context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        ToolResult(true, "Открыл карты для маршрута: ${destination.take(120)}.")
-    } catch (error: Exception) {
-        ToolResult(false, "Не удалось открыть навигацию: ${error.message}")
+        return try {
+            val uri = Uri.parse("geo:0,0?q=" + Uri.encode(destination.take(120)))
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            ToolResult(true, "Открыл карты для маршрута: ${destination.take(120)}.")
+        } catch (error: Exception) {
+            ToolResult(false, "Не удалось открыть навигацию: ${error.message}")
+        }
     }
 
     private fun readNotifications(): ToolResult {
