@@ -31,6 +31,7 @@ class ModelsActivity : ComponentActivity() {
     private lateinit var qwenProgress: ProgressBar
     private lateinit var voskProgress: ProgressBar
     private lateinit var embeddingProgress: ProgressBar
+    private lateinit var embeddingStatus: TextView
     private lateinit var modelInventory: LinearLayout
     private val workManager by lazy { WorkManager.getInstance(this) }
     private val modelPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -124,6 +125,8 @@ class ModelsActivity : ComponentActivity() {
         layout.addView(TextView(this).apply {
             text = "Семантическая память · multilingual-e5-small Q8_0 · около 132 МБ · MIT · 94 языка"
         })
+        embeddingStatus = TextView(this)
+        layout.addView(embeddingStatus)
         layout.addView(TextView(this).apply {
             text = "Отдельная encoder-модель. При поиске памяти временно заменяет основную LLM в RAM; после этого JARVIS загрузит языковую модель обратно."
         })
@@ -147,6 +150,7 @@ class ModelsActivity : ComponentActivity() {
             setOnClickListener {
                 workManager.cancelUniqueWork(EmbeddingModelDownloadWorker.UNIQUE_WORK)
                 File(filesDir, "models/${EmbeddingModelDownloadWorker.MODEL_FILE}").delete()
+                refreshEmbeddingStatus()
                 status.text = "Модель семантической памяти удалена. Сохранённые векторы заметок останутся в локальной памяти."
             }
         })
@@ -156,6 +160,15 @@ class ModelsActivity : ComponentActivity() {
         observe(VoskModelDownloadWorker.UNIQUE_WORK, voskProgress)
         observe(EmbeddingModelDownloadWorker.UNIQUE_WORK, embeddingProgress)
         refreshModelInventory()
+        refreshEmbeddingStatus()
+    }
+
+    private fun refreshEmbeddingStatus() {
+        if (!::embeddingStatus.isInitialized) return
+        val file = File(filesDir, "models/${EmbeddingModelDownloadWorker.MODEL_FILE}")
+        embeddingStatus.text = if (file.isFile && file.length() >= LocalModelDispatcher.MIN_EMBEDDING_MODEL_BYTES) {
+            "Семантическая модель установлена · ${file.length() / (1024 * 1024)} МБ"
+        } else "Семантическая модель не установлена · доступен лексический поиск"
     }
 
     private fun refreshModelInventory() {
@@ -217,6 +230,9 @@ class ModelsActivity : ComponentActivity() {
             progress.progress = info.progress.getInt("progress", if (info.state == WorkInfo.State.SUCCEEDED) 100 else 0)
             if (info.state == WorkInfo.State.SUCCEEDED && name == ModelDownloadWorker.UNIQUE_WORK) {
                 refreshModelInventory()
+            }
+            if (name == EmbeddingModelDownloadWorker.UNIQUE_WORK && info.state.isFinished) {
+                refreshEmbeddingStatus()
             }
             status.text = when (info.state) {
                 WorkInfo.State.ENQUEUED -> "Ожидание сети…"
