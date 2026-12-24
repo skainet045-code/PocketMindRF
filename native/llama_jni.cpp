@@ -16,7 +16,7 @@ namespace {
 constexpr const char *TAG = "PocketMindLLM";
 constexpr int32_t CONTEXT_TOKENS = 8192;
 constexpr int32_t MAX_PROMPT_TOKENS = 7168;
-constexpr int32_t MAX_BATCH_TOKENS = 256;
+int32_t g_batch_tokens = 256;
 constexpr int32_t MAX_GENERATION_TOKENS = 512;
 std::mutex g_mutex;
 std::atomic<uint64_t> g_generation_id{0};
@@ -121,6 +121,7 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeLoadModel(
     llama_context_params params = llama_context_default_params();
     params.n_ctx = static_cast<uint32_t>(std::clamp(context_size, 512, CONTEXT_TOKENS));
     params.n_batch = static_cast<uint32_t>(std::clamp(batch_tokens, 64, 1024));
+    g_batch_tokens = static_cast<int32_t>(params.n_batch);
     params.n_ubatch = static_cast<uint32_t>(std::clamp(ubatch_tokens, 64, static_cast<int32_t>(std::min<uint32_t>(512, params.n_batch))));
     params.n_threads = std::clamp(threads, 1, 16);
     params.n_threads_batch = std::clamp(batch_threads, 1, 16);
@@ -230,14 +231,14 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
     }
 
     llama_pos position = static_cast<llama_pos>(reuse_prefix);
-    for (int32_t offset = static_cast<int32_t>(reuse_prefix); offset < count; offset += MAX_BATCH_TOKENS) {
+    for (int32_t offset = static_cast<int32_t>(reuse_prefix); offset < count; offset += g_batch_tokens) {
         if (generation_cancelled(generation_id)) {
             llama_memory_clear(memory, true);
             g_cached_prompt_tokens.clear();
             return nullptr;
         }
         llama_batch_ext_clear(batch.get());
-        const int32_t chunk = std::min(MAX_BATCH_TOKENS, count - offset);
+        const int32_t chunk = std::min(g_batch_tokens, count - offset);
         for (int32_t i = 0; i < chunk; ++i) {
             const int32_t index = llama_batch_ext_add_token(batch.get(), 0, tokens[offset + i]);
             if (index < 0) {
