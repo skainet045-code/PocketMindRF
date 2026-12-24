@@ -108,7 +108,11 @@ object LlamaBridge {
         requireNotNull(nativeEmbed(text)) { "Локальная модель не смогла построить embedding." }
     }
 
-    suspend fun chatTemplateMetadata(): String? = withContext(Dispatchers.IO) {\n        if (!loaded || embeddingMode) null else nativeChatTemplate()?.toString(Charsets.UTF_8)\n    }\n\n    /** True only when System.loadLibrary completed successfully for this process. */
+    suspend fun chatTemplateMetadata(): String? = withContext(Dispatchers.IO) {
+        if (!loaded || embeddingMode) null else nativeChatTemplate()?.toString(Charsets.UTF_8)
+    }
+
+    /** True only when System.loadLibrary completed successfully for this process. */
     fun isNativeLibraryAvailable() = nativeLibraryLoaded
     fun nativeLibraryLoadError(): String? = nativeLoadError
     fun isLoaded() = loaded
