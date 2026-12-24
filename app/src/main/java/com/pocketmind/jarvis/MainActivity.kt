@@ -391,7 +391,7 @@ class MainActivity : ComponentActivity() {
             } catch (error: Exception) {
                 activeBubble?.text = if (answer.isEmpty()) "Ошибка генерации: " + error.message
                     else answer.toString() + "\n\nОшибка: " + error.message
-                appendTranscript("\nОшибка: " + error.message + "\n\n")
+
             } finally {
                 stopGenerationButton.isEnabled = true
                 stopGenerationButton.text = "➤"
