@@ -33,7 +33,7 @@ class RussianOcrModelDownloadWorker(context: Context, params: WorkerParameters) 
     companion object {
         const val UNIQUE_WORK = "pocketmind-russian-ocr-download"
         const val MODEL_FILE = "rus.traineddata"
-        const val MODEL_URL = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/rus.traineddata"
+        const val MODEL_URL = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/923915d4ced2a7235221788285785a29c4a42d4a/rus.traineddata"
         const val MIN_BYTES = 1_000_000L
         const val MAX_BYTES = 10_000_000L
     }
