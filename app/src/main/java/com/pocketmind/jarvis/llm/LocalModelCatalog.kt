@@ -18,6 +18,7 @@ data class LocalModelChoice(
 object LocalModelCatalog {
     fun installed(files: List<File>): List<File> = files
         .filter { it.isFile && it.extension.equals("gguf", ignoreCase = true) }
+        .filterNot { it.name.equals(LocalModelDispatcher.EMBEDDING_MODEL_FILE, ignoreCase = true) }
         .distinctBy { it.absoluteFile.normalize().path }
         .sortedBy { it.name.lowercase() }
 
