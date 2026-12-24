@@ -18,6 +18,12 @@ class AgentPlannerTest {
         assertTrue(prompt.endsWith("<|im_start|>assistant\n"))
     }
 
+    @Test fun systemPromptRequestsClarificationWhenEssentialInformationIsMissing() {
+        val prompt = AgentPlanner().buildPrompt(emptyList(), "Помоги")
+        assertTrue(prompt.contains("один конкретный уточняющий вопрос"))
+        assertTrue(prompt.contains("Разделяй известные факты и предположения"))
+    }
+
     @Test fun plannerLimitsHistoryToTenTurns() {
         val history = (0..20).map { ChatTurn("user", "turn-$it", it.toLong()) }
         val prompt = AgentPlanner().buildPrompt(history, "new")
