@@ -79,19 +79,16 @@ object SearchResultParser {
 
     fun normalizeUrl(raw: String): String? {
         if (raw.isBlank()) return null
-        val decoded = runCatching { URLDecoder.decode(raw, StandardCharsets.UTF_8.name()) }.getOrDefault(raw)
-        val candidate = runCatching {
-            val uri = URI(decoded)
-            if (uri.host?.endsWith("duckduckgo.com") == true) {
-                val query = uri.rawQuery.orEmpty().split('&').mapNotNull {
-                    val pair = it.split('=', limit = 2)
-                    if (pair.size == 2) pair[0] to pair[1] else null
-                }.toMap()
-                query["uddg"]?.let { URLDecoder.decode(it, StandardCharsets.UTF_8.name()) } ?: decoded
-            } else decoded
-        }.getOrDefault(decoded)
+        val initial = runCatching { URI(raw.trim()) }.getOrNull() ?: return null
+        val candidate = if (initial.host?.endsWith("duckduckgo.com") == true) {
+            val query = initial.rawQuery.orEmpty().split('&').mapNotNull { part ->
+                val pair = part.split('=', limit = 2)
+                if (pair.size == 2) pair[0] to pair[1] else null
+            }.toMap()
+            query["uddg"]?.let { URLDecoder.decode(it, StandardCharsets.UTF_8.name()) } ?: raw.trim()
+        } else raw.trim()
 
-        val uri = runCatching { URI(candidate.trim()) }.getOrNull() ?: return null
+        val uri = runCatching { URI(candidate) }.getOrNull() ?: return null
         val scheme = uri.scheme?.lowercase()
         val host = uri.host?.lowercase()?.trimEnd('.') ?: return null
         if (scheme != "https" && scheme != "http") return null
@@ -109,7 +106,7 @@ object SearchResultParser {
             !key.startsWith("utm_") && key !in trackingParameters
         }.joinToString("&")
         return runCatching {
-            URI(scheme, uri.userInfo, host, port, uri.rawPath?.ifBlank { "/" } ?: "/", cleanQuery.ifBlank { null }, null)
+            URI(scheme, uri.userInfo, host, port, uri.path?.ifBlank { "/" } ?: "/", cleanQuery.ifBlank { null }, null)
                 .normalize().toASCIIString()
         }.getOrNull()
     }
