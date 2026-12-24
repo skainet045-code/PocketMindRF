@@ -3,6 +3,7 @@ package com.pocketmind.jarvis.search
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.InetAddress
+import java.net.UnknownHostException
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
@@ -10,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -31,6 +33,14 @@ class OkHttpSearchTransport(
         .readTimeout(5, TimeUnit.SECONDS)
         .followRedirects(false)
         .followSslRedirects(false)
+        .dns(Dns { hostname ->
+            val addresses = runCatching { InetAddress.getAllByName(hostname).toList() }
+                .getOrElse { throw UnknownHostException("Не удалось разрешить адрес сайта.") }
+            if (addresses.isEmpty() || addresses.any { it.isAnyLocalAddress || it.isLoopbackAddress || it.isLinkLocalAddress || it.isSiteLocalAddress || it.isMulticastAddress }) {
+                throw UnknownHostException("Запрещён локальный или закрытый IP-адрес.")
+            }
+            addresses
+        })
         .build()
 ) : SearchHttpTransport {
     override suspend fun get(url: String): String = withContext(Dispatchers.IO) {
