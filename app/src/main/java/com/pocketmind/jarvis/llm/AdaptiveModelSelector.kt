@@ -96,6 +96,7 @@ object AdaptiveModelSelector {
         }
         val threads = when {
             constrained -> 2
+            profile.processorCount >= 16 && available >= 12L * GB -> 12
             profile.processorCount >= 12 && available >= 8L * GB -> 8
             profile.processorCount >= 8 -> 4
             else -> profile.processorCount.coerceIn(1, 3)
@@ -104,8 +105,13 @@ object AdaptiveModelSelector {
             contextTokens = context,
             decodeThreads = threads,
             batchThreads = threads,
-            batchTokens = if (available >= 6L * GB && !constrained) 512 else 256,
-            ubatchTokens = 256
+            batchTokens = when {
+                constrained -> 256
+                available >= 12L * GB -> 1024
+                available >= 6L * GB -> 512
+                else -> 256
+            },
+            ubatchTokens = if (available >= 12L * GB && !constrained) 512 else 256
         )
     }
 
