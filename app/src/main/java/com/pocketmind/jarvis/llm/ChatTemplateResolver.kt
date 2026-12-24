@@ -65,13 +65,13 @@ object ChatTemplateResolver {
         return buildString {
             turns.forEachIndexed { index, (role, body) ->
                 val gemmaRole = if (role == "assistant") "model" else "user"
-                append("<start_of_turn>").append(gemmaRole).append("\\n")
+                append("<start_of_turn>").append(gemmaRole).append("\n")
                 if (role == "user" && index == 0 && system.isNotBlank()) {
-                    append(system).append("\\n\\n")
+                    append(system).append("\n\n")
                 }
-                append(body).append("<end_of_turn>\\n")
+                append(body).append("<end_of_turn>\n")
             }
-            append("<start_of_turn>model\\n")
+            append("<start_of_turn>model\n")
         }
     }
 }
