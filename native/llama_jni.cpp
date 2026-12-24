@@ -18,7 +18,12 @@ constexpr int32_t MAX_PROMPT_TOKENS = 768;
 constexpr int32_t MAX_BATCH_TOKENS = 256;
 constexpr int32_t MAX_GENERATION_TOKENS = 512;
 std::mutex g_mutex;
-std::atomic<bool> g_cancel_requested{false};
+std::atomic<uint64_t> g_generation_id{0};
+std::atomic<uint64_t> g_cancelled_generation{0};
+inline bool generation_cancelled(jlong id) {
+    return static_cast<uint64_t>(id) != g_generation_id.load(std::memory_order_relaxed) ||
+           static_cast<uint64_t>(id) == g_cancelled_generation.load(std::memory_order_relaxed);
+}
 llama_model *g_model = nullptr;
 llama_context *g_context = nullptr;
 llama_sampler *g_sampler = nullptr;
@@ -168,8 +173,9 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeLoadModel(
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
-        JNIEnv *env, jobject, jstring java_prompt, jint max_tokens, jobject callback) {
+        JNIEnv *env, jobject, jstring java_prompt, jint max_tokens, jlong generation_id, jobject callback) {
     std::lock_guard<std::mutex> lock(g_mutex);
+    if (generation_cancelled(generation_id)) return nullptr;
     if (!g_model || !g_context || !g_sampler || g_embedding_mode) return fail(env, "Load a chat GGUF model first.");
     const std::string prompt = from_java(env, java_prompt);
     if (prompt.empty()) return fail(env, "Prompt is empty.");
@@ -188,7 +194,7 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
     if (count < 0) {
         const int32_t required = -count;
         if (required <= 0 || required > MAX_PROMPT_TOKENS)
-            return fail(env, "Prompt exceeds the 3584-token input budget.");
+            return fail(env, "Prompt exceeds the 768-token input budget.");
         tokens.resize(static_cast<size_t>(required));
         count = llama_tokenize(vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
                                tokens.data(), static_cast<int32_t>(tokens.size()), true, false);
@@ -206,7 +212,7 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
 
     llama_pos position = 0;
     for (int32_t offset = 0; offset < count; offset += MAX_BATCH_TOKENS) {
-        if (g_cancel_requested.load(std::memory_order_relaxed)) return nullptr;
+        if (generation_cancelled(generation_id)) return nullptr;
         llama_batch_ext_clear(batch.get());
         const int32_t chunk = std::min(MAX_BATCH_TOKENS, count - offset);
         for (int32_t i = 0; i < chunk; ++i) {
@@ -232,7 +238,7 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
     char piece[1024];
     std::string pending_utf8;
     for (int32_t i = 0; i < limit; ++i) {
-        if (g_cancel_requested.load(std::memory_order_relaxed)) break;
+        if (generation_cancelled(generation_id)) break;
         const llama_token token = llama_sampler_sample(g_sampler, g_context, -1);
         llama_sampler_accept(g_sampler, token);
         // Qwen's <|im_end|> and <|endoftext|> map to EOT/EOS. The vocabulary
@@ -331,14 +337,14 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeEmbed(
     return output;
 }
 
-extern "C" JNIEXPORT void JNICALL
+extern "C" JNIEXPORT jlong JNICALL
 Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeBeginGeneration(JNIEnv *, jobject) {
-    g_cancel_requested.store(false, std::memory_order_relaxed);
+    return static_cast<jlong>(g_generation_id.fetch_add(1, std::memory_order_relaxed) + 1);
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeCancel(JNIEnv *, jobject) {
-    g_cancel_requested.store(true, std::memory_order_relaxed);
+Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeCancel(JNIEnv *, jobject, jlong generation_id) {
+    g_cancelled_generation.store(static_cast<uint64_t>(generation_id), std::memory_order_relaxed);
 }
 
 extern "C" JNIEXPORT void JNICALL
