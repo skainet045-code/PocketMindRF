@@ -23,12 +23,14 @@ import androidx.work.WorkManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.pocketmind.jarvis.llm.LocalModelCatalog
 import java.io.File
 
 class ModelsActivity : ComponentActivity() {
     private lateinit var status: TextView
     private lateinit var qwenProgress: ProgressBar
     private lateinit var voskProgress: ProgressBar
+    private lateinit var modelInventory: LinearLayout
     private val workManager by lazy { WorkManager.getInstance(this) }
     private val modelPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importModel(uri)
@@ -86,6 +88,11 @@ class ModelsActivity : ComponentActivity() {
             text = "Выбрать локальный .gguf"
             setOnClickListener { modelPicker.launch(arrayOf("*/*")) }
         })
+        layout.addView(TextView(this).apply {
+            text = "Установленные локальные модели · специализация определяется по имени файла"
+        })
+        modelInventory = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        layout.addView(modelInventory)
         layout.addView(TextView(this).apply { text = "Vosk · русская офлайн-модель · около 46 МБ" })
         layout.addView(voskProgress, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         layout.addView(Button(this).apply {
@@ -111,6 +118,52 @@ class ModelsActivity : ComponentActivity() {
         setContentView(layout)
         observe(ModelDownloadWorker.UNIQUE_WORK, qwenProgress)
         observe(VoskModelDownloadWorker.UNIQUE_WORK, voskProgress)
+        refreshModelInventory()
+    }
+
+    private fun refreshModelInventory() {
+        if (!::modelInventory.isInitialized) return
+        modelInventory.removeAllViews()
+        val folder = File(filesDir, "models")
+        val models = LocalModelCatalog.installed(folder.listFiles()?.toList().orEmpty())
+        val selected = getSharedPreferences("pocketmind_models", MODE_PRIVATE)
+            .getString("selected_model_path", null)
+        if (models.isEmpty()) {
+            modelInventory.addView(TextView(this).apply {
+                text = "Пока нет импортированных GGUF. Загрузите Qwen или импортируйте совместимую модель."
+            })
+            return
+        }
+        models.forEach { model ->
+            val name = model.name.lowercase()
+            val role = when {
+                listOf("coder", "code", "starcoder", "deepseek").any(name::contains) -> "Специалист: код"
+                listOf("translate", "translation", "nllb", "madlad").any(name::contains) -> "Специалист: перевод"
+                else -> "Общая модель"
+            }
+            val isSelected = model.absolutePath == selected
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, 8, 0, 8)
+            }
+            row.addView(TextView(this).apply {
+                val sizeMb = model.length().toDouble() / (1024.0 * 1024.0)
+                text = role + " · " + String.format(java.util.Locale.ROOT, "%.1f", sizeMb) +
+                    " МБ\n" + model.name + if (isSelected) "\nВыбрана как основная" else ""
+            })
+            if (!isSelected) {
+                row.addView(Button(this).apply {
+                    text = "Сделать основной"
+                    setOnClickListener {
+                        getSharedPreferences("pocketmind_models", MODE_PRIVATE).edit()
+                            .putString("selected_model_path", model.absolutePath).apply()
+                        refreshModelInventory()
+                        status.text = "Основная модель изменена. Специалисты кода и перевода выбираются автоматически по имени файла."
+                    }
+                })
+            }
+            modelInventory.addView(row)
+        }
     }
 
     private fun networkConstraints() =
@@ -144,16 +197,32 @@ class ModelsActivity : ComponentActivity() {
                     val name = queryName(uri).substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_")
                     require(name.endsWith(".gguf", true)) { "Выбранный файл не имеет расширения .gguf." }
                     val folder = File(filesDir, "models").apply { mkdirs() }
-                    val target = File(folder, name)
-                    contentResolver.openInputStream(uri).use { input ->
-                        requireNotNull(input) { "Не удалось открыть выбранный файл." }
-                        target.outputStream().buffered().use { output -> input.copyTo(output) }
+                    val base = name.substringBeforeLast('.', name)
+                    val extension = name.substringAfterLast('.', "gguf")
+                    var target = File(folder, name)
+                    var suffix = 2
+                    while (target.exists()) {
+                        target = File(folder, base + "-" + suffix + "." + extension)
+                        suffix++
+                    }
+                    val temporary = File(folder, target.name + ".part")
+                    try {
+                        contentResolver.openInputStream(uri).use { input ->
+                            requireNotNull(input) { "Не удалось открыть выбранный файл." }
+                            temporary.outputStream().buffered().use { output -> input.copyTo(output) }
+                        }
+                        require(temporary.length() > 0L) { "Выбранный GGUF пуст." }
+                        check(temporary.renameTo(target)) { "Не удалось завершить импорт модели." }
+                    } finally {
+                        temporary.delete()
                     }
                     getSharedPreferences("pocketmind_models", MODE_PRIVATE)
                         .edit().putString("selected_model_path", target.absolutePath).apply()
                 }
-            }.onSuccess { status.text = "GGUF импортирован и выбран." }
-                .onFailure { status.text = "Ошибка импорта: ${it.message}" }
+            }.onSuccess {
+                status.text = "GGUF импортирован и выбран."
+                refreshModelInventory()
+            }.onFailure { status.text = "Ошибка импорта: ${it.message}" }
         }
     }
 
