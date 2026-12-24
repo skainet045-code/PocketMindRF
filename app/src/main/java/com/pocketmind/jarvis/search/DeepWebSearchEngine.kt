@@ -173,7 +173,7 @@ class DeepWebSearchEngine(
     private fun relevance(query: String, source: SearchSource): Int {
         val terms = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 2 }.toSet()
         val text = (source.title + " " + source.snippet).lowercase()
-        return terms.count(text::contains) * 3 + if (source.provider == SearchProvider.WIKIPEDIA) 1 else 0
+        return terms.count { text.contains(it) } * 3 + if (source.provider == SearchProvider.WIKIPEDIA) 1 else 0
     }
 
     private companion object {
