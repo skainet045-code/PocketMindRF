@@ -5,12 +5,12 @@ plugins {
 
 android {
     namespace = "com.pocketmind.jarvis"
-    compileSdk = 36
+    compileSdk = 35
     ndkVersion = "27.2.12479018"
     defaultConfig {
         applicationId = "com.pocketmind.jarvis"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 35
         versionCode = 2
         versionName = "0.2.0"
         ndk { abiFilters += listOf("arm64-v8a") }
