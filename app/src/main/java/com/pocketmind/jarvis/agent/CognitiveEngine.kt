@@ -56,13 +56,13 @@ class CognitiveEngine(
     private fun classify(request: String): CognitiveIntent {
         val text = request.lowercase()
         return when {
-            listOf("спланируй", "составь план", "распиши шаги", "организуй", "как подготовиться").any(text::contains) ->
+            listOf("спланируй", "составь план", "распиши шаги", "организуй", "как подготовиться").any { text.contains(it) } ->
                 CognitiveIntent.PLANNING
             listOf("сравни", "сравнение", "чем отличается", "разница между", "что лучше").any(text::contains) ->
                 CognitiveIntent.COMPARISON
             listOf("напиши", "придумай", "сочини", "составь письмо", "создай текст").any(text::contains) ->
                 CognitiveIntent.CREATIVE
-            text.endsWith("?") || listOf("почему", "зачем", "когда", "где", "кто", "сколько", "как ").any(text::startsWith) ->
+            text.endsWith("?") || listOf("почему", "зачем", "когда", "где", "кто", "сколько", "как ").any { text.startsWith(it) } ->
                 CognitiveIntent.QUESTION
             else -> CognitiveIntent.GENERAL
         }
