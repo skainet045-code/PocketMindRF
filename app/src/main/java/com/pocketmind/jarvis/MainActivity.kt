@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.AlertDialog
 import androidx.activity.ComponentActivity
 import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.ViewGroup
@@ -35,6 +36,7 @@ import com.pocketmind.jarvis.memory.MemoryStore
 import com.pocketmind.jarvis.memory.RememberCommandParser
 import com.pocketmind.jarvis.voice.SentenceChunker
 import com.pocketmind.jarvis.models.ModelsActivity
+import com.pocketmind.jarvis.vision.LocalVisionAnalyzer
 import com.pocketmind.jarvis.voice.AssistantTts
 import com.pocketmind.jarvis.voice.VoskSpeechController
 import kotlinx.coroutines.CancellationException
@@ -63,6 +65,12 @@ class MainActivity : ComponentActivity() {
     private var listening = false
     private val cognitiveEngine = CognitiveEngine()
     private lateinit var modelDispatcher: LocalModelDispatcher
+    private lateinit var visionAnalyzer: LocalVisionAnalyzer
+    private var pendingVisionContext: String? = null
+
+    private val imagePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) analyzeImage(uri)
+    }
 
     private val microphonePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startRecognition() else toast("Для распознавания нужна запись с микрофона.")
@@ -92,6 +100,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         memory = MemoryStore(this)
         modelDispatcher = LocalModelDispatcher(this)
+        visionAnalyzer = LocalVisionAnalyzer(this)
         tts = AssistantTts(this) {
             runOnUiThread {
                 if (::diagnosticsView.isInitialized) refreshSelfAwareness()
@@ -132,6 +141,9 @@ class MainActivity : ComponentActivity() {
                 text = "Слушать"
                 microphoneButton = this
                 setOnClickListener { requestMicrophone() }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(Button(this@MainActivity).apply {
+                text = "Фото"; setOnClickListener { imagePicker.launch(arrayOf("image/*")) }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(Button(this@MainActivity).apply {
                 text = "Модели"; setOnClickListener { startActivity(Intent(this@MainActivity, ModelsActivity::class.java)) }
@@ -196,11 +208,13 @@ class MainActivity : ComponentActivity() {
             appendTranscript("JARVIS: $confirmation\n\n")
             return
         }
+        val visionContext = pendingVisionContext
+        pendingVisionContext = null
         generationJob = lifecycleScope.launch {
             stopGenerationButton.isEnabled = true
             try {
                 val cognitiveTurn = cognitiveEngine.prepareTurn(memory.recent().dropLast(1), userText, memory.recall(userText))
-                val dispatch = modelDispatcher.prepare(userText, cognitiveTurn.prompt)
+                val dispatch = modelDispatcher.prepare(userText, cognitiveTurn.prompt, visionContext)
                 if (!dispatch.supported) {
                     appendTranscript("JARVIS: ${dispatch.note}\n\n")
                     return@launch
@@ -233,6 +247,25 @@ class MainActivity : ComponentActivity() {
                 stopGenerationButton.isEnabled = false
                 generationJob = null
                 refreshSelfAwareness()
+            }
+        }
+    }
+
+    private fun analyzeImage(uri: Uri) {
+        lifecycleScope.launch {
+            appendTranscript("[Vision: анализ изображения выполняется локально…]\n")
+            runCatching {
+                withContext(Dispatchers.IO) { visionAnalyzer.analyze(uri) }
+            }.onSuccess { result ->
+                pendingVisionContext = result.asPromptContext()
+                promptInput.setText("Опиши изображение и ответь на мой вопрос: ")
+                promptInput.setSelection(promptInput.text.length)
+                val labels = result.labels.joinToString(", ").ifBlank { "не найдены" }
+                val ocr = if (result.recognizedText.isBlank()) "текст не найден" else "выполнен"
+                appendTranscript("[Vision: локальные метки — $labels; OCR латиницы — $ocr. Добавь вопрос и нажми «Отправить».]\n")
+            }.onFailure { error ->
+                appendTranscript("[Vision: не удалось обработать изображение — ${error.message}]\n")
+                toast("Ошибка локального анализа изображения.")
             }
         }
     }
