@@ -27,19 +27,27 @@ class LocalModelDispatcher(context: Context) {
     private val appContext = context.applicationContext
     private val switchLock = Mutex()
 
-    fun prepare(userText: String, basePrompt: String): ModelDispatch {
+    fun prepare(userText: String, basePrompt: String, visionContext: String? = null): ModelDispatch {
         val task = ModelTaskRouter.classify(userText)
         val folder = File(appContext.filesDir, "models")
         val files = LocalModelCatalog.installed(folder.listFiles()?.toList().orEmpty())
         val selectedPath = appContext.getSharedPreferences("pocketmind_models", Context.MODE_PRIVATE)
             .getString("selected_model_path", null)
-        val choice = LocalModelCatalog.resolve(task, files, selectedPath)
+        val modelTask = if (task == ModelTask.VISION && !visionContext.isNullOrBlank()) ModelTask.GENERAL else task
+        val choice = LocalModelCatalog.resolve(modelTask, files, selectedPath)
         val supported = choice.file != null
+        val prompt = if (task == ModelTask.VISION && !visionContext.isNullOrBlank()) {
+            specialize(basePrompt, ModelTask.GENERAL) + "\n\n" + visionContext +
+                "\n\nОтветь на вопрос пользователя, опираясь только на эти результаты локального анализа."
+        } else specialize(basePrompt, task)
+        val note = if (task == ModelTask.VISION && !visionContext.isNullOrBlank()) {
+            "Изображение обработано локальными ML Kit моделями (метки объектов и OCR латиницы); " + choice.explanation
+        } else choice.explanation
         return ModelDispatch(
             task = task,
             modelFile = choice.file,
-            prompt = specialize(basePrompt, task),
-            note = choice.explanation,
+            prompt = prompt,
+            note = note,
             supported = supported
         )
     }
