@@ -113,7 +113,6 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
         JNIEnv *env, jobject, jstring java_prompt, jint max_tokens, jobject callback) {
     std::lock_guard<std::mutex> lock(g_mutex);
-    g_cancel_requested.store(false, std::memory_order_relaxed);
     if (!g_model || !g_context || !g_sampler) return fail(env, "Load a GGUF model first.");
     const std::string prompt = from_java(env, java_prompt);
     if (prompt.empty()) return fail(env, "Prompt is empty.");
