@@ -27,6 +27,7 @@ import kotlinx.coroutines.withContext
 import com.pocketmind.jarvis.llm.LocalModelCatalog
 import com.pocketmind.jarvis.llm.LocalModelDispatcher
 import com.pocketmind.jarvis.memory.MemoryStore
+import com.pocketmind.jarvis.voice.VoskSpeechController
 import java.io.File
 
 class ModelsActivity : ComponentActivity() {
@@ -58,7 +59,7 @@ class ModelsActivity : ComponentActivity() {
         layout.addView(TextView(this).apply {
             text = "Мульти-ИИ: диспетчер загружает одну GGUF за раз. Импортируйте дополнительные модели: имя файла с coder/code направляет запросы на программирование, translate/NLLB — на перевод. Vision: встроенный локальный анализ меток объектов и OCR латиницы и опционально кириллицы (Tesseract); это не полноценное мультимодальное понимание."
         })
-        layout.addView(TextView(this).apply { text = "Qwen2.5 3B Instruct · Q4_K_M · около 2,1 ГБ" })
+        layout.addView(TextView(this).apply { text = "Qwen2.5 3B Instruct · Q4_K_M · около 1,9 ГБ" })
         layout.addView(TextView(this).apply {
             text = "Лицензия Qwen Research: разрешено некоммерческое использование. Для коммерческого использования нужна отдельная лицензия Alibaba Cloud."
         })
@@ -327,6 +328,17 @@ class ModelsActivity : ComponentActivity() {
             if (info.state == WorkInfo.State.SUCCEEDED && name == ModelDownloadWorker.UNIQUE_WORK) {
                 refreshModelInventory()
                 activateSelectedModel()
+            }
+            if (info.state == WorkInfo.State.SUCCEEDED && name == VoskModelDownloadWorker.UNIQUE_WORK) {
+                lifecycleScope.launch {
+                    runCatching {
+                        withContext(Dispatchers.IO) { VoskSpeechController(this@ModelsActivity).validateInstalledModel() }
+                    }.onSuccess {
+                        status.text = "Русская модель Vosk распакована и успешно инициализирована."
+                    }.onFailure {
+                        status.text = "Модель Vosk распакована, но проверка не прошла: ${it.message}"
+                    }
+                }
             }
             if (name == EmbeddingModelDownloadWorker.UNIQUE_WORK &&
                 (info.state == WorkInfo.State.SUCCEEDED || info.state == WorkInfo.State.FAILED ||
