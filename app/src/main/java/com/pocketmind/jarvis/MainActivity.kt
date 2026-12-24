@@ -225,9 +225,9 @@ class MainActivity : ComponentActivity() {
         generationJob = lifecycleScope.launch {
             stopGenerationButton.isEnabled = true
             try {
-                val queryEmbedding = runCatching {
-                    modelDispatcher.embedText(userText, "query: ")
-                }.getOrNull()
+                val queryEmbedding = if (memory.hasSemanticMemories()) {
+                    runCatching { modelDispatcher.embedText(userText, "query: ") }.getOrNull()
+                } else null
                 val recalledMemories = if (queryEmbedding != null) {
                     memory.recallSemantic(userText, queryEmbedding)
                 } else memory.recall(userText)
