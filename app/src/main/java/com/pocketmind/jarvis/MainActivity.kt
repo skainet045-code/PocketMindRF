@@ -207,9 +207,7 @@ class MainActivity : ComponentActivity() {
         val rememberedFact = RememberCommandParser.parse(userText)
         if (rememberedFact != null) {
             lifecycleScope.launch {
-                val embedding = runCatching {
-                    modelDispatcher.embedText(rememberedFact, "passage: ")
-                }.getOrNull()
+                val embedding = tryEmbed(rememberedFact, "passage: ")
                 if (embedding != null) memory.rememberWithEmbedding("user_fact", rememberedFact, embedding)
                 else memory.remember("user_fact", rememberedFact)
                 val confirmation = if (embedding != null) {
@@ -226,7 +224,7 @@ class MainActivity : ComponentActivity() {
             stopGenerationButton.isEnabled = true
             try {
                 val queryEmbedding = if (memory.hasSemanticMemories()) {
-                    runCatching { modelDispatcher.embedText(userText, "query: ") }.getOrNull()
+                    tryEmbed(userText, "query: ")
                 } else null
                 val recalledMemories = if (queryEmbedding != null) {
                     memory.recallSemantic(userText, queryEmbedding)
@@ -267,6 +265,14 @@ class MainActivity : ComponentActivity() {
                 refreshSelfAwareness()
             }
         }
+    }
+
+    private suspend fun tryEmbed(text: String, prefix: String): FloatArray? = try {
+        modelDispatcher.embedText(text, prefix)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
     }
 
     private fun analyzeImage(uri: Uri) {
