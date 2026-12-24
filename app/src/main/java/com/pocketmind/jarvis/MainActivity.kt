@@ -51,6 +51,10 @@ import com.pocketmind.jarvis.memory.MemoryStore
 import com.pocketmind.jarvis.memory.RememberCommandParser
 import com.pocketmind.jarvis.voice.SentenceChunker
 import com.pocketmind.jarvis.models.ModelsActivity
+import com.pocketmind.jarvis.tasks.TasksActivity
+import com.pocketmind.jarvis.tasks.TaskDatabase
+import com.pocketmind.jarvis.tasks.TaskCaptureParser
+import com.pocketmind.jarvis.tasks.TaskReminderScheduler
 import com.pocketmind.jarvis.vision.LocalVisionAnalyzer
 import com.pocketmind.jarvis.voice.AssistantTts
 import com.pocketmind.jarvis.voice.VoskSpeechController
@@ -171,6 +175,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         topBar.addView(webSearchSwitch)
+        topBar.addView(actionButton("ЗАДАЧИ", compact = true).apply {
+            setOnClickListener { startActivity(Intent(this@MainActivity, TasksActivity::class.java)) }
+        })
         topBar.addView(actionButton("МОДЕЛИ", compact = true).apply {
             setOnClickListener { startActivity(Intent(this@MainActivity, ModelsActivity::class.java)) }
         })
@@ -321,6 +328,23 @@ class MainActivity : ComponentActivity() {
         promptInput.text.clear()
         memory.append("user", userText)
         appendTranscript("Вы: $userText\n")
+        val taskDrafts = TaskCaptureParser.parse(userText)
+        if (taskDrafts != null) {
+            lifecycleScope.launch {
+                runCatching {
+                    val dao = TaskDatabase.getInstance(this@MainActivity).taskDao()
+                    taskDrafts.forEach { draft ->
+                        val id = dao.insert(draft.toEntity())
+                        TaskReminderScheduler.schedule(this@MainActivity, id, draft.title, draft.dueAtMillis)
+                    }
+                }.onSuccess {
+                    appendTranscript("JARVIS: Сохранил " + taskDrafts.size + " задач локально. Напоминания запланированы, если указано время.")
+                }.onFailure { error ->
+                    appendTranscript("JARVIS: Не удалось сохранить задачи: " + (error.message ?: "ошибка базы данных"))
+                }
+            }
+            return
+        }
         val proposedPlan = VoiceCommandParser.parsePlan(userText)
         if (proposedPlan != null && proposedPlan.size > 1) {
             val result = TaskPlanner(ToolRegistry()).createPlan(userText, proposedPlan)
