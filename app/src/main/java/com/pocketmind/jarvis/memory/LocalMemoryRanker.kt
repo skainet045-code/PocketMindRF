@@ -12,11 +12,13 @@ import kotlin.math.sqrt
  */
 object LocalMemoryRanker {
     private const val DIMENSIONS = 384
-    private const val MIN_SCORE = 0.025f
+    private const val MIN_SCORE = 0.08f
 
     fun rank(query: String, memories: List<MemoryRecord>, limit: Int): List<MemoryRecord> {
         if (memories.isEmpty() || limit <= 0) return emptyList()
         val queryTerms = terms(query)
+        // A query made only of pronouns, conjunctions, or other stop words
+        // carries no useful retrieval signal. Never return an arbitrary note.
         if (queryTerms.isEmpty()) return emptyList()
         val queryVector = vector(queryTerms)
         return memories.mapIndexed { index, memory ->
@@ -24,8 +26,10 @@ object LocalMemoryRanker {
             val overlap = queryTerms.toSet().intersect(memoryTerms.toSet()).size.toFloat()
             val similarity = cosine(queryVector, vector(memoryTerms))
             val exactPhrase = if (query.isNotBlank() &&
-                "${memory.key} ${memory.value}".contains(query.trim(), ignoreCase = true)) 0.35f else 0f
-            val score = similarity * 0.7f + overlap.coerceAtMost(4f) * 0.12f + exactPhrase
+                "${memory.key} ${memory.value}".contains(query.trim(), ignoreCase = true)) 0.8f else 0f
+            // Shared normalized words dominate approximate n-gram similarity:
+            // hash collisions must not outrank an actual lexical match.
+            val score = overlap + similarity * 0.15f + exactPhrase
             Triple(memory, score, index)
         }.filter { it.second >= MIN_SCORE }
             .sortedWith(compareByDescending<Triple<MemoryRecord, Float, Int>> { it.second }
@@ -37,7 +41,9 @@ object LocalMemoryRanker {
 
     private fun terms(text: String): List<String> =
         Regex("[\\p{L}\\p{N}]{2,}").findAll(text.lowercase())
-            .map { stem(it.value) }.filter { it.length >= 2 }.toList()
+            .map { stem(it.value) }
+            .filter { it.length >= 2 && it !in STOP_WORDS }
+            .toList()
 
     private fun stem(word: String): String {
         if (word.length < 5) return word
@@ -78,11 +84,19 @@ object LocalMemoryRanker {
         return (dot / (sqrt(leftNorm) * sqrt(rightNorm))).coerceIn(0f, 1f)
     }
 
+    private val STOP_WORDS = setOf(
+        "я", "мы", "ты", "вы", "он", "она", "оно", "они", "мне", "меня", "мой", "моя",
+        "мои", "твой", "его", "ее", "их", "наш", "ваш", "это", "эта", "эти", "тот",
+        "та", "те", "как", "что", "где", "когда", "или", "и", "а", "но", "в", "на",
+        "по", "из", "за", "для", "к", "с", "у", "о", "об", "от", "до", "не", "ни",
+        "бы", "же", "ли", "да", "нет", "есть", "быть", "был", "была", "были"
+    )
+
     private val RUSSIAN_SUFFIXES = listOf(
         "иями", "ями", "ами", "его", "ого", "ему", "ому", "ыми", "ими",
-        "аться", "яться", "аться", "ение", "ения", "ений", "остью", "ости",
-        "ать", "ять", "ить", "ыть", "ого", "ему", "ому", "иях", "ах", "ях",
-        "ами", "ями", "ов", "ев", "ей", "ам", "ям", "ом", "ем", "ой", "ий",
-        "ый", "ая", "яя", "ое", "ее", "ые", "ие", "ую", "юю", "а", "я", "ы", "и", "е", "у", "ю"
+        "аться", "яться", "ение", "ения", "ений", "остью", "ости",
+        "ать", "ять", "ить", "ыть", "иях", "ах", "ях", "ов", "ев", "ей",
+        "ам", "ям", "ом", "ем", "ой", "ий", "ый", "ая", "яя", "ое", "ее",
+        "ые", "ие", "ую", "юю", "а", "я", "ы", "и", "е", "у", "ю"
     ).distinct().sortedByDescending { it.length }
 }
