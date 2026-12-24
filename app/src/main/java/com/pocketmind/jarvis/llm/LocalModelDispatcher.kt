@@ -54,8 +54,11 @@ class LocalModelDispatcher(context: Context) {
     }
 
     suspend fun embedText(text: String, prefix: String): FloatArray? = switchLock.withLock {
-        val file = File(appContext.filesDir, "models/${EMBEDDING_MODEL_FILE}")
-        if (!file.isFile || file.length() < MIN_EMBEDDING_MODEL_BYTES) return@withLock null
+        val file = File(appContext.filesDir, "models/" + EMBEDDING_MODEL_FILE)
+        val verifiedHash = appContext.getSharedPreferences("pocketmind_models", Context.MODE_PRIVATE)
+            .getString("embedding_model_sha256", null)
+        if (!file.isFile || file.length() < MIN_EMBEDDING_MODEL_BYTES ||
+            verifiedHash != EMBEDDING_MODEL_SHA256) return@withLock null
         if (!LlamaBridge.isEmbeddingModelLoaded() || loadedPath != file.absolutePath) {
             if (LlamaBridge.isLoaded()) LlamaBridge.close()
             loadedPath = null
@@ -98,6 +101,7 @@ class LocalModelDispatcher(context: Context) {
 
         const val EMBEDDING_MODEL_FILE = "multilingual-e5-small-q8_0.gguf"
         const val MIN_EMBEDDING_MODEL_BYTES = 100L * 1024L * 1024L
+        const val EMBEDDING_MODEL_SHA256 = "0c8121ff78e59b264eff9e4744898d1f870e10387acbacc68a2ba0124a220635"
         fun clearLoadedPath() { loadedPath = null }
     }
 }
