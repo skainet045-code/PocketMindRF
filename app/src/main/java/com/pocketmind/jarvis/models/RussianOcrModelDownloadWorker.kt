@@ -21,7 +21,7 @@ class RussianOcrModelDownloadWorker(context: Context, params: WorkerParameters) 
                 "Tesseract could not initialize rus.traineddata."
             }
         } finally {
-            tesseract.end()
+            tesseract.recycle()
         }
         Result.success()
     } catch (error: CancellationException) {
