@@ -63,7 +63,7 @@ class OkHttpSearchTransport(
                     val location = response.header("Location") ?: throw IOException("Пустой адрес перенаправления.")
                     current = response.request.url.resolve(location)?.toString()
                         ?: throw IOException("Некорректный адрес перенаправления.")
-                    validatePublicHost(HttpUrl.get(current).host)
+                    validatePublicHost(current.toHttpUrl().host)
                 } else {
                     if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
                     val body = response.body ?: throw IOException("Пустой ответ сайта.")
