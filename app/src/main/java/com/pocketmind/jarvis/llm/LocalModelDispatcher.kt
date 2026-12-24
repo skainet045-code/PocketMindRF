@@ -68,7 +68,7 @@ class LocalModelDispatcher(context: Context) {
             loadedPath != file.absolutePath) {
             if (LlamaBridge.isLoaded()) LlamaBridge.close()
             loadedPath = null
-            LlamaBridge.loadModel(file, contextSize = 4096, threads = 4)
+            LlamaBridge.loadModel(file, contextSize = 1024, threads = 4)
             loadedPath = file.absolutePath
         }
     }
@@ -92,7 +92,7 @@ class LocalModelDispatcher(context: Context) {
         vector
     }
 
-    fun generate(dispatch: ModelDispatch, maxTokens: Int = 256): Flow<String> = flow {
+    fun generate(dispatch: ModelDispatch, maxTokens: Int = 256): Flow<GenerationEvent> = flow {
         require(dispatch.supported) { dispatch.note }
         val file = requireNotNull(dispatch.modelFile)
         switchLock.withLock {
@@ -102,7 +102,7 @@ class LocalModelDispatcher(context: Context) {
             if (!LlamaBridge.isLoaded() || loadedPath != file.absolutePath) {
                 if (LlamaBridge.isLoaded()) LlamaBridge.close()
                 loadedPath = null
-                LlamaBridge.loadModel(file, contextSize = 4096, threads = 4)
+                LlamaBridge.loadModel(file, contextSize = 1024, threads = 4)
                 loadedPath = file.absolutePath
             }
             emitAll(LlamaBridge.generate(dispatch.prompt, maxTokens))
