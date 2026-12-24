@@ -168,7 +168,7 @@ class MainActivity : ComponentActivity() {
         ).apply { bottomMargin = dp(10) })
 
         transcriptScroll = ScrollView(this).apply {
-            fillViewport = true
+            setFillViewport(true)
             clipToPadding = false
             isVerticalScrollBarEnabled = false
             setPadding(0, dp(4), 0, dp(12))
@@ -591,9 +591,9 @@ class MainActivity : ComponentActivity() {
             setTextColor(if (user) Color.rgb(245, 248, 252) else Color.rgb(222, 230, 240))
             setPadding(dp(15), dp(12), dp(15), dp(12))
             setLineSpacing(dp(2).toFloat(), 1.02f)
-            setBackground(if (user) {
+            background = if (user) {
                 roundedBackground(Color.rgb(31, 57, 82), Color.rgb(52, 91, 126), 20)
-            }) else {
+            } else {
                 roundedBackground(Color.rgb(18, 22, 29), Color.rgb(39, 48, 61), 20)
             }
             isTextSelectable = true
