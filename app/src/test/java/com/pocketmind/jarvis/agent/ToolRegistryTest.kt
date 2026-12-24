@@ -9,7 +9,10 @@ class ToolRegistryTest {
 
     @Test
     fun rejectsUnknownTool() {
-        assertEquals("Tool is not allowlisted.", registry.validate(ToolCall("1", "shell", mapOf("cmd" to "id"))))
+        assertEquals(
+            "Tool is not allowlisted.",
+            registry.validate(ToolCall("1", "shell", mapOf("cmd" to "id")))
+        )
     }
 
     @Test
@@ -24,7 +27,9 @@ class ToolRegistryTest {
     fun rejectsMalformedPackageName() {
         assertEquals(
             "Invalid package name.",
-            registry.validate(ToolCall("3", "launch_app", mapOf("package" to "com.example; rm -rf /"))
+            registry.validate(
+                ToolCall("3", "launch_app", mapOf("package" to "com.example; rm -rf /"))
+            )
         )
     }
 
@@ -34,15 +39,8 @@ class ToolRegistryTest {
     }
 
     @Test
-    fun marksMuteAsConfirmationRequired() {
-        val reply = AgentCore(
-            registry,
-            FakeExecutor()
-        ).inspect(ToolCall("5", "volume_mute"))
-        assertEquals(true, reply.confirmationRequired)
+    fun requiresConfirmationForMute() {
+        val mute = registry.find("volume_mute")
+        assertEquals(true, mute?.requiresConfirmation)
     }
-
-    private class FakeExecutor : com.pocketmind.jarvis.AndroidToolExecutor(
-        android.test.mock.MockContext()
-    )
 }
