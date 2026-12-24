@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.pocketmind.jarvis.llm.LocalModelCatalog
 import com.pocketmind.jarvis.llm.LocalModelDispatcher
+import com.pocketmind.jarvis.memory.MemoryStore
 import java.io.File
 
 class ModelsActivity : ComponentActivity() {
@@ -33,6 +34,9 @@ class ModelsActivity : ComponentActivity() {
     private lateinit var voskProgress: ProgressBar
     private lateinit var embeddingProgress: ProgressBar
     private lateinit var embeddingStatus: TextView
+    private lateinit var memoryIndexProgress: ProgressBar
+    private lateinit var memoryIndexStatus: TextView
+    private lateinit var memoryIndexButton: Button
     private lateinit var modelInventory: LinearLayout
     private val workManager by lazy { WorkManager.getInstance(this) }
     private val modelPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -46,6 +50,7 @@ class ModelsActivity : ComponentActivity() {
         qwenProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
         voskProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
         embeddingProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
+        memoryIndexProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
         layout.addView(status)
         layout.addView(TextView(this).apply {
             text = "Мульти-ИИ: диспетчер загружает одну GGUF за раз. Импортируйте дополнительные модели: имя файла с coder/code направляет запросы на программирование, translate/NLLB — на перевод. Vision: встроенный локальный анализ меток объектов и OCR латиницы; это не полноценное мультимодальное понимание и не распознавание кириллицы."
@@ -132,6 +137,33 @@ class ModelsActivity : ComponentActivity() {
             text = "Отдельная encoder-модель. При поиске памяти временно заменяет основную LLM в RAM; после этого JARVIS загрузит языковую модель обратно."
         })
         layout.addView(embeddingProgress, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        memoryIndexStatus = TextView(this)
+        layout.addView(memoryIndexStatus)
+        layout.addView(memoryIndexProgress, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        memoryIndexButton = Button(this).apply {
+            text = "Индексировать старые записи памяти"
+            setOnClickListener {
+                if (!isEmbeddingModelVerified()) {
+                    status.text = "Сначала скачайте и проверьте модель E5."
+                    return@setOnClickListener
+                }
+                val request = OneTimeWorkRequestBuilder<MemoryIndexingWorker>().build()
+                workManager.enqueueUniqueWork(
+                    MemoryIndexingWorker.UNIQUE_WORK,
+                    ExistingWorkPolicy.KEEP,
+                    request
+                )
+                status.text = "Переиндексация старой памяти поставлена в очередь."
+            }
+        }
+        layout.addView(memoryIndexButton)
+        layout.addView(Button(this).apply {
+            text = "Остановить индексацию памяти"
+            setOnClickListener {
+                workManager.cancelUniqueWork(MemoryIndexingWorker.UNIQUE_WORK)
+                status.text = "Остановка индексации запрошена."
+            }
+        })
         layout.addView(Button(this).apply {
             text = "Скачать модель семантической памяти"
             setOnClickListener {
@@ -162,8 +194,44 @@ class ModelsActivity : ComponentActivity() {
         observe(ModelDownloadWorker.UNIQUE_WORK, qwenProgress)
         observe(VoskModelDownloadWorker.UNIQUE_WORK, voskProgress)
         observe(EmbeddingModelDownloadWorker.UNIQUE_WORK, embeddingProgress)
+        observeMemoryIndexing()
         refreshModelInventory()
         refreshEmbeddingStatus()
+        refreshMemoryIndexStatus()
+    }
+
+    private fun isEmbeddingModelVerified(): Boolean {
+        val file = File(filesDir, "models/" + EmbeddingModelDownloadWorker.MODEL_FILE)
+        val verified = getSharedPreferences("pocketmind_models", MODE_PRIVATE)
+            .getString("embedding_model_sha256", null) == LocalModelDispatcher.EMBEDDING_MODEL_SHA256
+        return verified && file.isFile && file.length() >= LocalModelDispatcher.MIN_EMBEDDING_MODEL_BYTES
+    }
+
+    private fun refreshMemoryIndexStatus() {
+        if (!::memoryIndexStatus.isInitialized) return
+        val stats = MemoryStore(this).memoryIndexStats()
+        memoryIndexStatus.text = "Индекс памяти: ${stats.embedded} из ${stats.total}; без векторов — ${stats.pending}."
+        if (::memoryIndexButton.isInitialized) {
+            memoryIndexButton.isEnabled = isEmbeddingModelVerified() && stats.pending > 0
+        }
+    }
+
+    private fun observeMemoryIndexing() {
+        workManager.getWorkInfosForUniqueWorkLiveData(MemoryIndexingWorker.UNIQUE_WORK).observe(this) { infos ->
+            val info = infos.firstOrNull() ?: return@observe
+            memoryIndexProgress.progress = info.progress.getInt("progress", if (info.state == WorkInfo.State.SUCCEEDED) 100 else 0)
+            val indexed = info.progress.getInt("indexed", info.outputData.getInt("indexed", 0))
+            val total = info.progress.getInt("total", info.outputData.getInt("total", 0))
+            memoryIndexStatus.text = when (info.state) {
+                WorkInfo.State.ENQUEUED -> "Переиндексация ожидает запуска…"
+                WorkInfo.State.RUNNING -> "Переиндексация памяти: $indexed из $total · ${memoryIndexProgress.progress}%"
+                WorkInfo.State.SUCCEEDED -> "Переиндексация завершена: $indexed из $total записей обработано."
+                WorkInfo.State.FAILED -> "Индексация не завершена: ${info.outputData.getString("message") ?: "проверьте модель E5"}"
+                WorkInfo.State.CANCELLED -> "Индексация отменена. Уже сохранённые векторы сохранены."
+                else -> "Подготовка индекса памяти…"
+            }
+            if (info.state.isFinished) refreshMemoryIndexStatus()
+        }
     }
 
     private fun refreshEmbeddingStatus() {
