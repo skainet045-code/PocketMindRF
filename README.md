@@ -1,25 +1,25 @@
 # PocketMind JARVIS
 
-Локальный Android-ассистент для ARM64, нацелен на Samsung Galaxy A15 (8 ГБ RAM, Helio G99).
+Локальный Android-ассистент для ARM64, ориентирован на Samsung Galaxy A15 (8 ГБ RAM, Helio G99), включая запуск на Android 17.
 
-## Android 17 build
+## Android toolchain
 
-- Android API: compileSdk / targetSdk 37.
-- Android Gradle Plugin: 8.9.4.
+- Android compileSdk / targetSdk: 36 (stable SDK; app is backward-compatible and runs on Android 17).
+- Android Gradle Plugin: 8.8.2.
 - Kotlin: 2.2.20.
-- Gradle: 8.11.1.
+- Gradle Wrapper: 8.10.2.
 - Android NDK: 27.2.12479018 (r27).
 - CMake: 3.31.6.
 - ABI: arm64-v8a only; minSdk 26.
 - Java 17.
 
-Gradle 8.10.2 нельзя сочетать с Android 17 API 37: Android требует AGP 8.9.0-rc01 или новее, а AGP 8.9 требует Gradle 8.11.1 или новее. Поэтому используется Gradle 8.11.1. Требования: https://developer.android.com/about/versions/17/setup-sdk и https://developer.android.com/build/releases/about-agp.
+The Android 17 API 37 preview package was not available from the GitHub Actions SDK repository when CI was checked. The project therefore builds against stable API 36 and does not opt into API-37-only behavior changes. It can run on Android 17; API 37 targeting can be enabled when the stable SDK package is available. AGP 8.8.2 requires Gradle 8.10.2, so the requested wrapper version is retained.
 
-Ветка содержит bootstrap-скрипты gradlew / gradlew.bat. Первый PR CI запускает официальный Gradle 8.11.1 Wrapper task, создаёт gradle-wrapper.jar и заменяет bootstrap-скрипты полноценными wrapper-скриптами в этой ветке. После этого локальный запуск: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug.
+The branch includes wrapper bootstrap scripts and gradle-wrapper.properties. First CI run generates the official Gradle 8.10.2 wrapper JAR and replaces the bootstrap scripts. After that, run: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug.
 
 ## Native inference
 
-llama.cpp is pinned to immutable upstream commit 7b923e60af99239b876f33c192b736623ab573cf. CMake FetchContent builds the C++ library and JNI bridge for ARM64. Default inference parameters: 4 threads, 4096 context tokens, mmap enabled. Model files are stored outside the APK and Git.
+llama.cpp is pinned to immutable upstream commit 7b923e60af99239b876f33c192b736623ab573cf. CMake FetchContent builds the C++ library and JNI bridge for ARM64. Runtime defaults: four CPU threads, 4096 context tokens, and mmap model loading. Model files are stored outside the APK and Git.
 
 ## Models and voice
 
@@ -29,7 +29,7 @@ The assistant integration exposes ACTION_ASSIST / VOICE_COMMAND and an Android V
 
 ## Privacy and limitations
 
-No always-on microphone listener is enabled. Model download requires internet; inference, local memory, Vosk recognition, and TTS run on-device. Python prototypes in core/python are not packaged in the APK; active memory/planning code is Kotlin.
+No always-on microphone listener is enabled. Model download requires internet; inference, local memory, Vosk recognition, and TTS run on-device. Python prototypes in core/python are not packaged in the APK; active memory/planning code is Kotlin/JSON.
 
 Qwen2.5-3B Q4_K_M is approximately 2.1 GB. 8 GB system RAM does not guarantee smooth operation with a 4096-token context; benchmark and thermal testing on the actual Galaxy A15 is still required. Check the upstream Qwen Research license before redistribution: https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF.
 
