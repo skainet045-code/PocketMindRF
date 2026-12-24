@@ -1,99 +1,213 @@
-# Hybrid brain and Helio G99 performance design
+# PocketMindRF Adaptive Offline Brain — Design
 
 Date: 2026-12-24
 Repository: `skainet045-code/PocketMindRF`
+Branch: `feat/hybrid-brain-helio-g99-turbo`
 Base: `feat/android17-arm64-llama-vosk` at `caa936652656ba83c787fe1ebce9c4c5bb816e48`
 
 ## Intent
 
-Add an explicit hybrid inference mode to PocketMindRF while improving local inference on the Samsung Galaxy A15 / MediaTek Helio G99. Offline remains the default and all existing on-device capabilities (Vosk recognition, local camera analysis, device actions, and Android TTS) remain available in both modes. Online inference is opt-in and sends text to the configured provider only after the user chooses it.
+Turn PocketMindRF into a device-adaptive, fully on-device Android assistant for a broad range of Android hardware — from entry-level phones such as the developer's Galaxy A15 (8 GB RAM, Helio G99) to flagship devices with 20–24+ GB RAM, more CPU cores, and optional GPU/NPU acceleration.
+
+The app must not require an API, cloud account, network connection, or remote inference service. The same assistant experience, personality, memory format, privacy guarantees, and action safety rules should work across device tiers. More capable hardware may run stronger local models and larger contexts; less capable hardware must remain usable with smaller models.
+
+## Product principles
+
+- **Offline by design:** inference, speech recognition, camera analysis, memory, and device actions run locally. No API keys, cloud fallback, telemetry upload, or network request is part of the assistant runtime.
+- **One assistant, adaptive capability:** model choice and inference settings adapt to the device, while personality instructions, conversation format, memory schema, and tool/action contracts remain model-independent.
+- **Capability-based selection, not RAM-only selection:** physical RAM is only one input. Consider currently available memory, Android memory class, CPU ABI/features/core topology, thermal state, battery/power mode, GPU/NPU availability, model quantization, context allocation, and measured performance.
+- **User control:** automatic selection is the default; users can inspect and override the selected model/profile. Never silently remove user data or replace a model.
+- **Safe degradation:** when memory pressure or thermal throttling appears, reduce context/concurrency or recommend a smaller model; do not crash-loop or repeatedly attempt an allocation known to fail.
+- **Honest capability labels:** show estimated resource requirements and measured device performance separately. Do not promise ChatGPT-equivalent quality or infer speed from RAM alone.
 
 ## Goals
 
-- Improve local llama.cpp throughput without making the APK depend on optional CPU instructions that may be absent on one of the phone's CPU cores.
-- Reuse the unchanged prefix of a prompt in the native KV cache between consecutive turns, rather than clearing all context every turn.
-- Use a modest memory-conscious local profile: context 1024, decode threads 4, batch threads 6, batch size 512, subject to native API/build validation.
-- Offer Qwen2.5 1.5B Instruct Q4_0 as a smaller downloadable local model alongside the existing Qwen2.5 3B entry.
-- Add Offline / Online mode selection and editable OpenAI-compatible endpoint, model, and API key settings. Online is disabled by default.
-- Route both local and online generated text through the existing sentence chunker and Android TextToSpeech queue so speech begins sentence-by-sentence while generation continues.
-- Keep device-action parsing/execution and local camera processing on-device.
+1. Add a device capability profiler and an explainable model/profile selector.
+2. Support a catalog of local GGUF chat models with metadata, quantization, context limits, license/source information, file size, and SHA-256 verification.
+3. Provide model tiers as starting presets, not fixed device rules:
+   - Entry: roughly 1–2B quantized models.
+   - Mainstream: roughly 3–4B quantized models.
+   - Performance: roughly 7–9B quantized models.
+   - High-memory: roughly 12–14B+ quantized models, subject to actual free memory and backend support.
+4. Make the 8 GB Galaxy A15 / Helio G99 a mandatory baseline test device; design the selector so devices with 20–24+ GB RAM and additional cores can select larger local models.
+5. Preserve a consistent human-friendly Russian-first assistant personality and support other languages through the selected model.
+6. Add durable, private, user-controlled local memory with explicit boundaries between saved facts, recent conversation context, and retrieved notes.
+7. Improve native inference configuration safely: context sizing, thread selection, batch sizing, model loading, cancellation, memory-pressure recovery, and cache invalidation.
+8. Keep existing local Vosk, camera analysis, Android TextToSpeech, and device-action infrastructure working.
+9. Make the app usable without network access after installation and local model provisioning.
 
 ## Non-goals
 
-- No forced `-march=armv8.2-a+dotprod+fp16` for all native objects.
-- No enabling OpenMP without proving the NDK runtime is packaged and loaded correctly.
-- No upload of camera images, audio, Vosk transcripts, or device state by default. Online requests contain text prompt/context only.
-- No automatic provider fallback, no automatic switch to cloud, and no remote execution of device actions.
-- No claim that GigaChat is a drop-in OpenAI Chat Completions service. A generic compatible endpoint can be configured; provider-specific OAuth support is a separate adapter.
-- No persistent cloud conversation history beyond the messages explicitly assembled for the current request.
+- No OpenAI, OpenRouter, DeepSeek, GigaChat, or other hosted inference integration.
+- No remote inference fallback, cloud memory, account login, analytics upload, or automatic network access.
+- No promise that every model size runs on every device in a RAM tier.
+- No automatic execution of arbitrary shell commands or unrestricted actions.
+- No model training or fine-tuning on the phone in the first implementation.
+- No assumption that all Android devices expose a usable NPU/GPU path through llama.cpp.
+- No automatic download of multi-gigabyte models. Model acquisition/transfer is a separate offline provisioning flow (user imports a compatible GGUF file from device storage or transfers it by cable/local file sharing). The assistant itself does not need network access.
 
 ## Current architecture and constraints
 
-- Native llama.cpp is pinned to `7b923e60af99239b876f33c192b736623ab573cf`; Android ABI is `arm64-v8a`, NDK `27.2.12479018`, minSdk 26.
-- Gradle already includes OkHttp 4.12.0 and coroutines.
-- `LocalModelDispatcher` serializes access to the single JNI context. `LlamaBridge` currently limits context to 1024 and threads to 4; JNI currently uses batch size 256 and clears KV memory for every generation.
-- `SentenceChunker` and `AssistantTts.speakQueued` already support sentence-level streaming with `TextToSpeech.QUEUE_ADD`; wire cloud token events into this same path rather than introducing a second TTS implementation.
-- `MainActivity` currently handles local voice/device commands before local model dispatch; preserve this ordering before any provider request.
+- Android Kotlin application, dynamic View-based UI (not Compose).
+- Native llama.cpp is pinned to `7b923e60af99239b876f33c192b736623ab573cf`; ABI currently `arm64-v8a`; NDK `27.2.12479018`; minSdk 26; compileSdk 35.
+- Native inference currently uses `CONTEXT_TOKENS=1024`, `MAX_PROMPT_TOKENS=768`, `MAX_BATCH_TOKENS=256`, `MAX_GENERATION_TOKENS=512`; context is clamped to 512–1024, threads to 1–4, and KV memory is cleared for each generation.
+- `LocalModelDispatcher` serializes access to the single JNI context. `LlamaBridge` exposes token/status events.
+- `LocalModelCatalog` scans installed GGUF models and selects specialists using model names. `ModelsActivity` currently offers Qwen2.5 3B Instruct Q4_K_M (~1.9 GB); its existing Research/non-commercial license notice must remain accurate.
+- `MainActivity` handles voice/device command parsing and memory/plan logic before local model dispatch. Preserve this ordering.
+- Vosk speech recognition, local camera analysis, and Android TextToSpeech already exist. `SentenceChunker` and queued TTS support sentence-by-sentence speech.
+- The current native build uses a portable ARM64 baseline: `GGML_NATIVE=OFF`, `GGML_OPENMP=OFF`, `GGML_LLAMAFILE=OFF`, `LLAMA_OPENSSL=OFF`, tests/examples/server/common disabled.
+- The Helio G99 has a heterogeneous 2+6 CPU topology. Do not force a global ISA such as `-march=armv8.2-a+dotprod+fp16` unless runtime support is proven across every core used by the process.
 
 ## Approaches considered
 
-1. **Aggressive global ISA flags + OpenMP.** Compile all sources with `-O3 -march=armv8.2-a+dotprod+fp16` and enable `GGML_OPENMP`. This may be fast on a compatible core but raises the instruction baseline and introduces an Android OpenMP runtime/packaging risk. Rejected for a heterogeneous mobile CPU and portable APK.
-2. **Portable baseline with runtime-selected optimized kernels where supported (selected).** Keep `GGML_NATIVE=OFF`, do not add global `-march`, retain `GGML_OPENMP=OFF`, and investigate the pinned llama.cpp revision's supported CPU variant / KleidiAI mechanism. Enable runtime-selected variants only if the pinned source supports them and their shared backend libraries can be packaged and loaded on Android. Otherwise ship the portable baseline. This avoids illegal instructions and unresolved OpenMP runtime failures.
-3. **Baseline-only tuning.** Keep the current portable native build and focus on thread/batch settings plus KV reuse. This is the simplest fallback if dynamic CPU backends are not practical in the current Gradle/NDK packaging setup, but may leave available Helio G99 instructions unused.
+### 1. One fixed model and fixed settings for every phone
 
-Selected approach: #2, with #3 as the fallback. Official llama.cpp Android build guidance advises against global `-march` for portable builds and uses `GGML_OPENMP=OFF`; runtime backend dispatch is preferred over raising the baseline ISA.
+Simplest to ship and test, but wastes flagship hardware and risks memory pressure on lower-end devices. Rejected because PocketMindRF is intended for a broad user base.
 
-## Proposed behavior and implementation
+### 2. Fixed RAM buckets with one model per bucket
 
-### Local native inference
+Easy to explain, but RAM is not enough to predict inference capability. Android may report total memory while only a fraction is available; CPU, memory bandwidth, thermal behavior, context length, and backend support materially affect the result. Keep tier labels only as user-facing presets, not as the selection algorithm.
 
-- Set release optimization to `-O3` using target-scoped CMake compile options for PocketMind's JNI code and the llama.cpp targets only where compatible with the pinned build. Do not override the compiler's ARM64 baseline.
-- Inspect the pinned source before enabling `GGML_CPU_ALL_VARIANTS`, `GGML_BACKEND_DL`, or KleidiAI. If compatible with this revision, add the minimum required backend targets and package every required shared object into the APK; add an Android runtime smoke test. If not, keep portable CPU backend and document the limitation.
-- Configure requested runtime values: `n_ctx=1024`, `n_batch=512`, `n_threads=4`, `n_threads_batch=6`. Keep `n_ubatch` at a memory-safe value (initially 256) unless the pinned llama.cpp API and device memory tests justify increasing it. Clamp values to safe native limits.
-- Implement native prompt-prefix reuse: retain the token sequence represented by the active KV cache; tokenize the next full prompt; compute the longest common prefix; remove KV entries from the first changed position using the pinned API; decode only the suffix; append successfully decoded generation tokens to the retained sequence. Clear cache on model unload/replacement, embedding-mode switch, cache inconsistency, or context overflow. Keep sampler state per request. Do not reuse cache across different model files.
-- Add native unit/instrumentation-level checks for same-prefix continuation, divergent prompt truncation, model switch invalidation, and overflow reset. If the pinned llama.cpp memory API cannot safely truncate/reuse a sequence, fall back to clearing the cache rather than risk corrupted generations.
+### 3. Capability-based adaptive model and runtime profiles (selected)
 
-### Qwen2.5 1.5B download
+Build a local capability profile, estimate model memory requirements, filter compatible installed models, then select a safe profile using available RAM, CPU topology/features, backend support, thermal/power state, and optional benchmark results. Use conservative fallback rules and allow manual override. This best balances broad device support, predictable memory use, and the ability to benefit from high-end hardware.
 
-- Add a model catalog/download entry for `Qwen2.5 1.5B Instruct Q4_0`, file `qwen2.5-1.5b-instruct-q4_0.gguf`, with verified SHA-256 `dcd819ff094852c38faba6873d8ff0c9d51eadb2844539e52042ae5d647bbfdb`.
-- Use the official Hugging Face repository and a pinned revision once its exact commit is confirmed. Official file size is about 1.07 GB (not 950 MB). License: Apache-2.0.
-- Display a concise “Turbo for Helio G99” label as a device-targeted preset, not a promise of measured speed. Keep the existing 3B model entry and its license notice intact.
-- Verify download length/hash before marking a model installed or selecting it.
+## Proposed design
 
-### Hybrid provider and settings
+### A. Device capability profiler
 
-- Add a small provider abstraction emitting the existing `GenerationEvent.Token` / `GenerationEvent.Status` flow shape. The local implementation delegates to `LocalModelDispatcher`; the remote implementation uses OkHttp against an OpenAI-compatible `POST /chat/completions` endpoint with SSE streaming.
-- Support configurable base URL, model name, and bearer API key. Include presets only for endpoints that implement the OpenAI Chat Completions streaming contract (for example OpenRouter and DeepSeek); leave base URL/model editable. Treat GigaChat as a separate integration unless a compatible gateway is configured.
-- Default mode is Offline. Selecting Online requires a configured endpoint, model, and key; show a validation message instead of silently falling back.
-- Store the API key encrypted using an AES/GCM key held by Android Keystore; persist only ciphertext and IV in app-private storage. Never log key material. Do not use deprecated `EncryptedSharedPreferences`.
-- Configure connect/read/call timeouts, reject non-HTTPS remote endpoints except explicitly local development endpoints, handle HTTP errors and malformed SSE events, and cancel the OkHttp call when the coroutine/stream is cancelled.
-- Show a persistent but unobtrusive Online privacy notice when active. Send only the text prompt/context needed for the current answer. No raw image or audio payloads.
-- Keep local command parsing and confirmation flows ahead of provider dispatch. A command that maps to `DeviceActionExecutor` must not be sent to the cloud.
+Create a platform layer that collects only locally available device information:
 
-### Streaming TTS
+- Android memory class and large-memory class where supported; total RAM where accessible; current available memory via Android system APIs.
+- ABI and CPU information from supported Android APIs and safe system interfaces. Avoid depending on privileged access or fragile parsing of undocumented fields.
+- Processor count and core topology where reliably available; treat frequency as advisory because it is dynamic and often restricted.
+- Supported native acceleration/backend capabilities discovered from the actual packaged runtime, not guessed from the chipset marketing name.
+- Thermal status through Android thermal APIs where available; battery saver and power mode.
+- App-specific memory budget and current model/context allocation.
 
-- Reuse `SentenceChunker` and `AssistantTts.speakQueued` for both providers. Feed every provider token into the same chunker; enqueue completed sentences immediately with `QUEUE_ADD`; flush the remainder once generation completes.
-- Preserve cancellation semantics and do not flush partial text as a complete sentence when the user stops generation unless existing UX explicitly expects it.
-- Add tests that split punctuation across token fragments and verify that sentence chunks are emitted once and in order.
+Return a structured `DeviceCapabilityProfile` with confidence/unknown values. Never require location, contacts, microphone, or network permission for profiling. Do not upload or persist hardware fingerprints; store only the local profile needed for the current selection.
 
-### UI
+### B. Model manifest and local model manager
 
-- Add an obvious top-level Offline / Online mode control and a settings entry for provider URL, model, and API key.
-- Show Online mode state and a clear notice that the current text request is sent to the selected provider. Keep the existing Models and Status entry points.
-- Do not expose or display the stored API key after save; provide replace/clear actions.
+Replace filename-only assumptions with a validated manifest for each installed model:
 
-## Security and privacy
+- Stable model ID, display name, architecture/family, role (general/chat/specialist), local file URI/path, file size, SHA-256, quantization, parameter count, supported context, tokenizer/chat template metadata, license name and source, and estimated minimum/comfortable memory.
+- Validate file readability, GGUF metadata, supported architecture, and hash when importing. An incomplete or invalid model must never become the active model.
+- Show model license and source before activation. Preserve the existing non-commercial license warning for the current Qwen2.5 3B artifact. Only add models whose redistribution and commercial-use terms are verified.
+- Support import from Android's Storage Access Framework; copy or retain a stable app-managed reference safely. Never scan unrelated private folders or request broad storage access.
+- Provide model removal with confirmation and show which model is currently active.
+- Keep model metadata separate from model binaries; model files are not bundled into the APK by default because that would make installation impractically large.
 
-- API key must never enter logs, crash messages, analytics, or model prompts.
-- The app must not silently switch modes or transmit data when Offline is selected.
-- Remote provider receives only the request text/context; image/audio remain local.
-- TLS verification remains enabled. No permissive trust manager or hostname verifier.
+### C. Adaptive model selector and runtime profiles
 
-## Verification
+Selection pipeline:
 
-- Run existing JVM unit tests and add tests for provider SSE parsing, provider configuration validation, sentence streaming, model catalog metadata, and prompt-prefix cache bookkeeping.
-- Build debug and release APKs with the pinned NDK/CMake/llama.cpp revision.
-- Verify APK contains only intended native libraries; verify dynamic backend load path if enabled.
-- Check Android manifest network permissions and cleartext policy.
-- On actual Helio G99 hardware, measure cold load, prompt prefill, tokens/sec, peak memory, and sustained thermal behavior for 1.5B Q4_0 and 3B models. Do not describe performance as measured until device benchmarks exist.
-- Verify Online requests with a mock OpenAI-compatible SSE server and confirm cancellation closes the HTTP call; verify Offline mode performs no network request.
+1. Detect the device profile and current available memory.
+2. Exclude models that are unsupported, corrupt, unlicensed for the intended distribution, or above the conservative memory budget.
+3. Estimate model weight memory plus KV cache, compute buffers, JNI/native overhead, and Android/app headroom. Use measured values from prior successful local loads when available.
+4. Prefer the strongest model that fits the current safe budget, not the largest model that might barely load.
+5. Choose a runtime profile for context length, decode threads, batch threads, batch/ubatch sizes, and generation limits.
+6. If model loading fails with an allocation/resource error, release partial allocations, lower the profile once, and offer a smaller compatible model. Do not endlessly retry.
+7. Re-evaluate after meaningful changes (model import/removal, app foreground/background, thermal state, low-memory callback), not on every token.
+
+Expose a simple user setting: **Automatic / Manual**. Automatic shows the chosen model and a short reason (for example, “fits available memory; CPU profile: 8 cores”). Manual allows selecting any model that passes safety checks. Do not let manual mode bypass hard memory and compatibility limits.
+
+The RAM bands in product copy are only rough guidance:
+- 4–6 GB devices: begin with 1–2B quantized models.
+- 8–12 GB: evaluate 2–4B models.
+- 16–20 GB: evaluate 7–9B models.
+- 24 GB+: evaluate 12–14B+ models.
+Actual selection must be based on the live memory budget and benchmark results. Large models may still be too slow on a device with many CPU cores but low memory bandwidth or no accelerator.
+
+### D. Runtime tuning and native engine
+
+- Keep a portable ARM64 baseline and do not globally raise the ISA baseline. Investigate runtime-dispatched kernels only if supported by the pinned llama.cpp revision and safely packaged.
+- Make context, threads, batch, ubatch, and generation limits explicit profile inputs instead of constants shared by every device.
+- Select threads conservatively using performance cores/topology where reliably available. Do not assume all reported cores are equally fast; allow a safe fallback when topology is unknown.
+- Account for thermal throttling and battery saver by reducing concurrency or choosing a lower-power profile. Do not oscillate settings rapidly.
+- Set context according to both model support and estimated KV-cache budget. Never use a fixed 1024-token ceiling for every device if the model/runtime can safely support more; equally, do not allocate a large context just because the device has high total RAM.
+- Keep batch/ubatch sizes bounded by available memory and the pinned llama.cpp API.
+- Investigate prompt-prefix KV reuse only after validating the exact pinned revision's memory/sequence APIs. Maintain token-to-cache bookkeeping; invalidate on model change, context overflow, cancellation inconsistency, prompt divergence that cannot be safely truncated, or any native error. If safe truncation cannot be proven, clear the KV cache.
+- Ensure cancellation remains responsive and JNI calls cannot deadlock model switching/unloading.
+- Add a native capability query so Kotlin can distinguish compiled/available backends from guessed hardware support.
+
+### E. Human-friendly personality and conversation orchestration
+
+Keep the assistant personality outside model-specific code:
+
+- A versioned system prompt defines natural, respectful, conversational Russian by default; direct answers; context-aware follow-ups; no repetitive canned greetings; clear uncertainty; and concise explanations unless detail is requested.
+- Use model-family-specific chat templates/tokenization metadata, but keep the same personality and orchestration contract.
+- Separate system instructions, recent turns, retrieved local memories, and current user input. Apply token-budgeting before generation.
+- Keep command parsing and safety checks before LLM dispatch. The LLM may propose a supported action, but deterministic Kotlin code validates arguments and asks for confirmation for sensitive actions.
+- Preserve the same assistant identity when switching models; explain when a smaller model may give less capable answers rather than changing persona.
+
+### F. Local memory
+
+- Store memory in app-private local storage/database only; no network sync.
+- Separate explicit user-approved durable facts from recent conversation history and derived summaries.
+- Provide controls to inspect, edit, and delete saved memories and clear conversation history.
+- Retrieve only relevant memories for the current turn and include them within a bounded token budget.
+- Avoid storing passwords, authentication secrets, payment credentials, or other sensitive information. Do not infer or save sensitive traits.
+- Keep memory retrieval deterministic and testable; model-generated memory candidates require user approval before becoming durable facts.
+
+### G. Existing local modalities and device actions
+
+- Keep Vosk speech-to-text and camera analysis local. Do not introduce a network dependency or upload raw audio/images.
+- Continue using Android TextToSpeech and the existing sentence chunker for streamed output.
+- Preserve existing voice/device action parsing before general model generation.
+- Require confirmation for sensitive or irreversible actions; never let model output execute arbitrary code or shell commands.
+- If a model is unavailable, speech recognition, camera features, and deterministic device commands should still fail independently and report a clear status.
+
+### H. Offline and privacy behavior
+
+- Remove the proposed provider settings, API-key storage, cloud mode selector, and remote SSE client from this feature branch.
+- The assistant runtime must make no network requests. Model import is local-file based. Existing network permission may be removed only after checking whether unrelated app functionality still requires it.
+- Do not claim the entire app has zero network behavior until every existing dependency and feature is audited. For this feature, no assistant, memory, inference, speech, or vision data may leave the device.
+- No cloud fallback, hidden telemetry, or silent model download.
+
+### I. User experience
+
+- Model screen shows installed models, size, quantization, license, role, and whether the model is active.
+- A compact “Brain status” area shows Automatic/Manual, selected model, estimated resource fit, current context profile, and warnings such as “high load” or “model too large”.
+- On first launch with no model installed, explain how to import a compatible GGUF file and provide a clear empty state. Do not make an internet download appear mandatory.
+- Advanced diagnostics (threads, context, batch, backend) remain optional and are not exposed as confusing defaults to ordinary users.
+- When changing models, preserve conversation and memory data but start a fresh native context; never reuse KV state across different model files.
+
+## Testing and verification
+
+### Unit tests
+
+- Capability profile parsing with missing/unknown values and heterogeneous core counts.
+- Model manifest validation, file hash mismatch, unsupported architecture, license metadata, and import interruption.
+- Memory estimator boundaries, KV-cache budget, and selector decisions under low/fragmented available memory.
+- Adaptive profile selection for 4/6/8/12/16/20/24+ GB examples without treating those bands as guarantees.
+- Fallback after model-load allocation failure and no repeated retry loop.
+- Prompt assembly/token budgeting, personality prompt invariance across models, and memory retrieval limits.
+- User confirmation and deterministic validation for device actions.
+- Verify no network client/provider path is invoked by assistant runtime.
+
+### Device and integration tests
+
+- Mandatory baseline: Galaxy A15 / Helio G99 / 8 GB RAM; measure model load time, prompt prefill, decode tokens/sec, peak app memory, thermal behavior, and sustained session stability.
+- Test at least one low-memory device profile and one high-memory device (20–24+ GB) before claiming adaptive selection works across the range. If physical devices are unavailable, use instrumentation/mocked capability profiles and label results as simulated.
+- Test model import, hash verification, corrupt/incomplete model rejection, switching, unloading, and low-memory recovery.
+- Verify offline behavior with network disabled at OS level during inference, speech, vision, memory, and device actions.
+- Run JVM tests, native build, Android debug/release builds, and instrumentation tests on the pinned NDK/CMake/llama.cpp revision.
+- Record actual benchmark results per device/model/quantization. Do not infer measured speed from core count or RAM.
+
+## Rollout sequence
+
+1. Write tests and implement capability profile + model manifest without changing inference behavior.
+2. Add safe automatic/manual selection and explainable model status.
+3. Generalize JNI runtime parameters and memory-pressure recovery.
+4. Add local GGUF import, validation, and license-aware model catalog.
+5. Integrate model-independent personality and bounded local memory.
+6. Verify existing Vosk, camera, TTS, and device actions remain local and functional.
+7. Benchmark the A15 baseline and a high-memory Android device; tune profiles from measured results.
+
+## Open implementation decisions for the plan
+
+- Exact compatible model candidates and pinned source revisions must be verified before adding catalog entries. Qwen3 1.7B may be evaluated as a conversational candidate, but it is not approved as a bundled/default model until the exact GGUF quantization, tokenizer/template behavior, license, source revision, and on-device memory/performance are validated.
+- Initial per-device thread/context/batch values are benchmark-derived, not hardcoded from RAM buckets.
+- Native KV-cache reuse is conditional on proven support in the pinned llama.cpp commit; safe cache clearing is the fallback.
+- Multi-ABI support beyond the current arm64-v8a target is a separate release decision; the architecture should not assume all Android phones are ARM64 without an explicit product decision.
