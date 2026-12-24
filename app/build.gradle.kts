@@ -59,12 +59,12 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.1")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")\n    implementation("org.jsoup:jsoup:1.18.3")
     implementation("com.alphacephei:vosk-android:0.3.75")
     // Bundled on-device vision models; no cloud inference or runtime model download.
     implementation("com.google.mlkit:image-labeling:17.0.9")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     // Maintained Tesseract 5 Android wrapper; rus.traineddata is downloaded on demand.
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
-    testImplementation("junit:junit:4.13.2")
+    testImplementation("junit:junit:4.13.2")\n    testImplementation("org.json:json:20240303")
 }
