@@ -115,7 +115,7 @@ class ModelsActivity : ComponentActivity() {
                 withContext(Dispatchers.IO) {
                     val name = queryName(uri).substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_")
                     require(name.endsWith(".gguf", true)) { "Выбранный файл не имеет расширения .gguf." }
-                    val folder = File(getExternalFilesDir(null) ?: filesDir, "models").apply { mkdirs() }
+                    val folder = File(filesDir, "models").apply { mkdirs() }
                     val target = File(folder, name)
                     contentResolver.openInputStream(uri).use { input ->
                         requireNotNull(input) { "Не удалось открыть выбранный файл." }
