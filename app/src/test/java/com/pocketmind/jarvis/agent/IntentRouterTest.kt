@@ -7,6 +7,7 @@ class IntentRouterTest {
     @Test fun explicitSearchPhraseRoutesToWebWhenEnabled() {
         assertEquals(AssistantIntent.WebSearch("Найди в интернете свежие новости"), IntentRouter.route("Найди в интернете свежие новости", true))
         assertEquals(AssistantIntent.WebSearch("Погугли курс евро"), IntentRouter.route("Погугли курс евро", true))
+        assertEquals(AssistantIntent.WebSearch("Узнай, кто выиграл сегодня"), IntentRouter.route("Узнай, кто выиграл сегодня", true))
     }
 
     @Test fun currentInformationRoutesToWebWhenEnabled() {
