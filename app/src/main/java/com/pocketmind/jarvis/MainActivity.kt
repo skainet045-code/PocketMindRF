@@ -681,7 +681,7 @@ class MainActivity : ComponentActivity() {
         when {
             text.startsWith("Вы: ") -> addMessageBubble(text.removePrefix("Вы: ").trimEnd(), user = true)
             text.startsWith("JARVIS: ") -> addMessageBubble(text.removePrefix("JARVIS: ").trimEnd(), user = false)
-            text.startsWith("[Vision:") || text.startsWith("[Диспетчер:") ||
+            text.startsWith("[Vision:") || text.startsWith("[Диспетчер:") || text.startsWith("[Поиск:") ||
                 text.startsWith("[Самопроверка:") || text.startsWith("\n[Самопроверка:") ->
                 addSystemChip(text.trim())
             else -> {
