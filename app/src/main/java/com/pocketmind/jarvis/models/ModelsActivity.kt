@@ -30,6 +30,7 @@ class ModelsActivity : ComponentActivity() {
     private lateinit var status: TextView
     private lateinit var qwenProgress: ProgressBar
     private lateinit var voskProgress: ProgressBar
+    private lateinit var embeddingProgress: ProgressBar
     private lateinit var modelInventory: LinearLayout
     private val workManager by lazy { WorkManager.getInstance(this) }
     private val modelPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -42,6 +43,7 @@ class ModelsActivity : ComponentActivity() {
         status = TextView(this).apply { text = "Модели хранятся локально в памяти приложения." }
         qwenProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
         voskProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
+        embeddingProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
         layout.addView(status)
         layout.addView(TextView(this).apply {
             text = "Мульти-ИИ: диспетчер загружает одну GGUF за раз. Импортируйте дополнительные модели: имя файла с coder/code направляет запросы на программирование, translate/NLLB — на перевод. Vision: встроенный локальный анализ меток объектов и OCR латиницы; это не полноценное мультимодальное понимание и не распознавание кириллицы."
@@ -119,10 +121,40 @@ class ModelsActivity : ComponentActivity() {
                 status.text = "Локальная модель Vosk удалена."
             }
         })
+        layout.addView(TextView(this).apply {
+            text = "Семантическая память · multilingual-e5-small Q8_0 · около 132 МБ · MIT · 94 языка"
+        })
+        layout.addView(TextView(this).apply {
+            text = "Отдельная encoder-модель. При поиске памяти временно заменяет основную LLM в RAM; после этого JARVIS загрузит языковую модель обратно."
+        })
+        layout.addView(embeddingProgress, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        layout.addView(Button(this).apply {
+            text = "Скачать модель семантической памяти"
+            setOnClickListener {
+                enqueue(EmbeddingModelDownloadWorker.UNIQUE_WORK,
+                    OneTimeWorkRequestBuilder<EmbeddingModelDownloadWorker>().setConstraints(networkConstraints()).build())
+            }
+        })
+        layout.addView(Button(this).apply {
+            text = "Отменить загрузку E5"
+            setOnClickListener {
+                workManager.cancelUniqueWork(EmbeddingModelDownloadWorker.UNIQUE_WORK)
+                status.text = "Отмена загрузки E5 запрошена."
+            }
+        })
+        layout.addView(Button(this).apply {
+            text = "Удалить модель семантической памяти"
+            setOnClickListener {
+                workManager.cancelUniqueWork(EmbeddingModelDownloadWorker.UNIQUE_WORK)
+                File(filesDir, "models/${EmbeddingModelDownloadWorker.MODEL_FILE}").delete()
+                status.text = "Модель семантической памяти удалена. Сохранённые векторы заметок останутся в локальной памяти."
+            }
+        })
         layout.addView(Button(this).apply { text = "Назад"; setOnClickListener { finish() } })
         setContentView(layout)
         observe(ModelDownloadWorker.UNIQUE_WORK, qwenProgress)
         observe(VoskModelDownloadWorker.UNIQUE_WORK, voskProgress)
+        observe(EmbeddingModelDownloadWorker.UNIQUE_WORK, embeddingProgress)
         refreshModelInventory()
     }
 
