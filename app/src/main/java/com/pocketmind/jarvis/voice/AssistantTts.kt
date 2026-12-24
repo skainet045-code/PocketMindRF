@@ -4,7 +4,10 @@ import android.content.Context
 import android.speech.tts.TextToSpeech
 import java.util.Locale
 
-class AssistantTts(context: Context) : TextToSpeech.OnInitListener {
+class AssistantTts(
+    context: Context,
+    private val onReadinessChanged: (Boolean) -> Unit = {}
+) : TextToSpeech.OnInitListener {
     private var engine: TextToSpeech? = TextToSpeech(context.applicationContext, this)
     @Volatile private var ready = false
     val isReady: Boolean get() = ready && engine != null
@@ -16,6 +19,7 @@ class AssistantTts(context: Context) : TextToSpeech.OnInitListener {
             ready = languageResult != TextToSpeech.LANG_MISSING_DATA &&
                 languageResult != TextToSpeech.LANG_NOT_SUPPORTED
         }
+        onReadinessChanged(isReady)
     }
 
     fun speak(text: String) {
@@ -32,5 +36,6 @@ class AssistantTts(context: Context) : TextToSpeech.OnInitListener {
         engine?.shutdown()
         engine = null
         ready = false
+        onReadinessChanged(false)
     }
 }
