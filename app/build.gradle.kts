@@ -6,12 +6,12 @@ plugins {
 android {
     namespace = "com.pocketmind.jarvis"
     compileSdk = 35
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.pocketmind.jarvis"
         minSdk = 26
         targetSdk = 35
-        ndkVersion = "27.2.12479018"
         versionCode = 1
         versionName = "0.1.0"
 
