@@ -44,9 +44,9 @@ object LlamaBridge {
 
     private external fun nativeLoadModel(path: String, contextSize: Int, threads: Int, embeddingMode: Boolean): String?
     private external fun nativeEmbed(text: String): FloatArray?
-    private external fun nativeGenerate(prompt: String, maxTokens: Int, callback: TokenCallback): String?
-    private external fun nativeBeginGeneration()
-    private external fun nativeCancel()
+    private external fun nativeGenerate(prompt: String, maxTokens: Int, generationId: Long, callback: TokenCallback): String?
+    private external fun nativeBeginGeneration(): Long
+    private external fun nativeCancel(generationId: Long)
     private external fun nativeClose()
 
     suspend fun loadModel(file: File, contextSize: Int = 1024, threads: Int = 4, embeddingMode: Boolean = false) {
@@ -66,14 +66,14 @@ object LlamaBridge {
         check(loaded && !embeddingMode) { "Сначала загрузите языковую GGUF-модель." }
         require(prompt.isNotBlank()) { "Запрос пуст." }
         // Reset cancellation before the worker starts, so an immediate Stop cannot be lost.
-        nativeBeginGeneration()
+        val generationId = nativeBeginGeneration()
         trySend(GenerationEvent.Status("Обработка запроса... (0 ток/с)"))
         val worker = Thread({
             val startedAt = SystemClock.elapsedRealtime()
             var lastRateAt = startedAt
             var tokensSinceRate = 0
             val error = runCatching {
-                nativeGenerate(prompt, maxTokens.coerceIn(1, 512), TokenCallback { bytes ->
+                nativeGenerate(prompt, maxTokens.coerceIn(1, 512), generationId, TokenCallback { bytes ->
                     trySend(GenerationEvent.Token(String(bytes, Charsets.UTF_8)))
                     tokensSinceRate++
                     val now = SystemClock.elapsedRealtime()
@@ -94,7 +94,7 @@ object LlamaBridge {
         }
         awaitClose {
             // JNI runs synchronously on its own thread; cancellation must cross the JNI boundary.
-            nativeCancel()
+            nativeCancel(generationId)
             worker.interrupt()
         }
     }.buffer(Channel.UNLIMITED)
