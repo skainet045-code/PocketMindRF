@@ -17,7 +17,7 @@ class ToolRegistry {
             name = "torch_on",
             description = "Turn the device flashlight on",
             risk = RiskLevel.ELEVATED,
-            requiresConfirmation = false,
+            requiresConfirmation = true,
             allowedArguments = emptySet()
         ),
         ToolDefinition(

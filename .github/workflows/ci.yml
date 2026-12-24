@@ -1,40 +1,73 @@
-name: PocketMind CI
-
+name: PocketMind Android CI
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: pocketmind-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
+permissions:
+  contents: read
 jobs:
-  python-tests:
+  android:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      - name: Run local core tests
-        working-directory: core/python
-        run: python -m unittest -v
-
-  android-build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+          ref: ${{ github.event_name == 'pull_request' && github.head_ref || github.ref }}
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run core Python unit tests
+        run: PYTHONPATH=core/python python -m unittest discover -s core/python -p "test_*.py" -v
       - uses: android-actions/setup-android@v3
         with:
-          packages: |
-            platforms;android-35
-            build-tools;35.0.0
-            cmake;3.31.6
-            ndk;27.2.12479018
+          packages: platform-tools
+      - name: Install stable Android SDK and pinned native toolchain
+        run: |
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "cmake;3.31.6" "ndk;27.2.12479018"
+      - name: Cache llama.cpp FetchContent sources
+        uses: actions/cache@v4
+        with:
+          path: .fetchcontent
+          key: llama-fetchcontent-${{ runner.os }}-${{ hashFiles('native/CMakeLists.txt') }}
+          restore-keys: |
+            llama-fetchcontent-${{ runner.os }}-
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
-      - name: Assemble debug APK (ARM64 + llama.cpp)
-        run: gradle assembleDebug
+          gradle-version: "8.10.2"
+      - name: Verify Gradle Wrapper
+        run: |
+          test -s gradle/wrapper/gradle-wrapper.jar
+          ./gradlew --version
+      - name: Build, test, and lint ARM64 debug APK
+        run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+      - name: Verify APK contains ARM64 native libraries only
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          NATIVE_LIBS=$(unzip -l "$APK" | grep -E "lib/.*\\.so$" | awk '{print $NF}' || true)
+          test -n "$NATIVE_LIBS"
+          printf "%s\\n" "$NATIVE_LIBS"
+          if printf "%s\\n" "$NATIVE_LIBS" | grep -v "^lib/arm64-v8a/"; then
+            echo "Unexpected non-ARM64 native library found in APK." >&2
+            exit 1
+          fi
+          printf "%s\\n" "$NATIVE_LIBS" | grep -q "^lib/arm64-v8a/libpocketmind_llama.so$"
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pocketmind-arm64-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

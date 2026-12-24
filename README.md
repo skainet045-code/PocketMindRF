@@ -1,48 +1,41 @@
 # PocketMind JARVIS
 
-Локальный Android-ассистент для Samsung Galaxy A15 и других ARM64-устройств.
+Локальный Android-ассистент для ARM64, ориентирован на Samsung Galaxy A15 (8 ГБ RAM, Helio G99), включая запуск на Android 17.
 
-## Статус
+## Android toolchain
 
-Проект находится в разработке. В репозитории есть Android-оболочка, allowlisted Android tools, Agent Core и первый JNI-мост к llama.cpp. **Сборка native-библиотеки, запуск модели и тестирование на Galaxy A15 пока не подтверждены.** Это не готовый APK.
+- Android compileSdk / targetSdk: 35 (stable SDK; app is backward-compatible and runs on Android 17).
+- Android Gradle Plugin: 8.8.2.
+- Kotlin: 2.2.20.
+- Gradle Wrapper: 8.10.2.
+- Android NDK: 27.2.12479018 (r27).
+- CMake: 3.31.6.
+- ABI: arm64-v8a only; minSdk 26.
+- Java 17.
 
-## Принципы
+The Android 17 API 37 package was unavailable in the GitHub Actions SDK repository. Also, Android API 37 requires AGP 9.1.1 / Gradle 9.3.1, while API 36 requires AGP 8.9.1 / Gradle 8.11.1. To honor the requested Gradle 8.10.2 and AGP 8.7+ toolchain, this branch builds against stable API 35. It is compatible with Android 17 devices, but it does not opt into API-36/37-only target behavior changes. Raise the SDK and toolchain together when that becomes an explicit requirement.
 
-- Offline-first: inference выполняется локально и не требует облака или платного API.
-- Android API используются только через явные разрешения.
-- Языковая модель не получает прямого доступа к системе.
-- Опасные действия требуют отдельного подтверждения.
-- Память и рефлексия — программные механизмы, не человеческое сознание.
+The repository now includes the official Gradle 8.10.2 wrapper scripts, properties and wrapper JAR. Build and verify locally with: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug. The GitHub Actions workflow installs the pinned Android SDK/NDK toolchain, runs these checks, and publishes the ARM64 debug APK as a workflow artifact.
 
-## Структура
+## Native inference
 
-- `app/` — Android-приложение на Kotlin.
-- `app/src/main/java/.../llm/` — Kotlin API для локального inference.
-- `native/` — JNI bridge и CMake-конфигурация llama.cpp.
-- `core/python/` — локальная память, рефлексия и планирование (пока reference/prototype code).
-- `docs/` — архитектура, безопасность и план разработки.
+llama.cpp is pinned to immutable upstream commit 7b923e60af99239b876f33c192b736623ab573cf. CMake FetchContent builds the C++ library and JNI bridge for ARM64. Runtime defaults: four CPU threads, 1024 context tokens, 256-token batches, and mmap model loading. Prompt prefill is capped at 768 tokens and generation at up to 512 tokens (also bounded by remaining context). Generation streams tokens to the UI and can be stopped with the Stop control; cancellation is propagated to the native decode loop between llama.cpp operations. Model files are stored outside the APK and Git.
 
-## Локальная модель
+## Models and voice
 
-- llama.cpp закреплён на upstream commit `7b923e60af99239b876f33c192b736623ab573cf` (release v1.2.0).
-- Целевая ABI — `arm64-v8a`; Android NDK `27.2.12479018`; CMake `3.31.6`.
-- Первый native build скачивает закреплённый исходный код llama.cpp через CMake FetchContent. После сборки inference не требует интернета.
-- GGUF-модель должна находиться в приватном хранилище приложения; модель не включается в Git или APK.
-- Kotlin API: `LocalLlmEngine.loadModel(file)`, `generate(prompt)`, `close()`. Вызовы синхронные — выполнять только на worker thread.
-- Текущий JNI-прототип использует CPU и greedy sampling; chat templates, потоковая генерация, отмена и UI импорта модели ещё не реализованы.
+Model manager downloads Qwen2.5-3B-Instruct-GGUF Q4_K_M from the upstream Hugging Face model repository, or imports a user-selected .gguf file. It also downloads and checksum-verifies the Vosk small Russian model. Vosk microphone capture starts only after a user tap and Android RECORD_AUDIO permission. Responses use Android TextToSpeech with Russian locale.
 
-Подробности и ограничения: [docs/LOCAL_LLM.md](docs/LOCAL_LLM.md).
+The assistant integration exposes ACTION_ASSIST / VOICE_COMMAND and an Android VoiceInteractionService. Availability as a Samsung side-key assistant depends on One UI's supported assistant selection settings and device policy.
 
-## Сборка
+## Privacy and limitations
 
-Открой репозиторий в Android Studio с JDK 17, Android SDK 35, NDK 27.2.12479018 и CMake 3.31.6. Первый native build требует сетевого доступа для загрузки pinned llama.cpp source. Затем запусти конфигурацию app на ARM64-устройстве или эмуляторе.
+No always-on microphone listener is enabled. Model download requires internet; inference, local memory, Vosk recognition, image labeling/OCR, and TTS run on-device. When the optional multilingual-e5-small Q8_0 encoder is installed, explicitly saved facts are indexed with 384-dimensional neural embeddings and retrieved by cosine similarity. The encoder is loaded on demand and temporarily replaces the chat model in the single native context; the chat model is reloaded before generating a response. Older notes without vectors continue to use local lexical retrieval. Without E5 installed, the app falls back to deterministic hashed token/character n-gram vectors and Russian suffix normalization. No memory content is sent to a server. Python prototypes in core/python are not packaged in the APK; active memory/planning code is Kotlin/JSON.
 
-CI запускает Python-тесты и Android debug build. До успешного CI и теста на физическом устройстве сборку нельзя считать проверенной.
+Qwen2.5-3B Q4_K_M is approximately 2.1 GB. 8 GB system RAM does not guarantee smooth operation with the model's 1024-token context; benchmark and thermal testing on the actual Galaxy A15 is still required. Check the upstream Qwen Research license before redistribution: https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF.
 
-## Лицензии моделей
+This repository does not claim a verified APK until GitHub Actions passes and the app is tested on a physical device.
 
-Перед выбором или распространением GGUF проверь лицензию конкретного checkpoint, условия перераспространения, tokenizer/chat template и checksum. Не включай большие файлы моделей в Git.
 
-## Безопасность
+## Model licensing
 
-Не добавляй в репозиторий пароли, API-ключи, токены, личные записи или дампы памяти. См. [SECURITY.md](SECURITY.md).
+Review [third-party model notices](docs/MODEL_LICENSES.md) before downloading models. In particular, the Qwen Research license permits non-commercial use only; commercial use requires a separate license. Model weights are not included in the APK.
