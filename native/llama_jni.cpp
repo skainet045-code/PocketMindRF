@@ -46,30 +46,6 @@ std::string from_java(JNIEnv *env, jstring value) {
 }
 jstring to_java(JNIEnv *env, const std::string &value) { return env->NewStringUTF(value.c_str()); }
 
-bool next_codepoint(const std::string &bytes, size_t &offset, uint32_t &codepoint) {
-    if (offset >= bytes.size()) return false;
-    const auto first = static_cast<uint8_t>(bytes[offset]);
-    size_t length = 0;
-    if (first <= 0x7f) { length = 1; codepoint = first; }
-    else if (first >= 0xc2 && first <= 0xdf) { length = 2; codepoint = first & 0x1f; }
-    else if (first >= 0xe0 && first <= 0xef) { length = 3; codepoint = first & 0x0f; }
-    else if (first >= 0xf0 && first <= 0xf4) { length = 4; codepoint = first & 0x07; }
-    else { ++offset; codepoint = 0xfffd; return true; }
-    if (bytes.size() - offset < length) return false;
-    for (size_t i = 1; i < length; ++i) {
-        const auto next = static_cast<uint8_t>(bytes[offset + i]);
-        if ((next & 0xc0) != 0x80) { ++offset; codepoint = 0xfffd; return true; }
-        codepoint = (codepoint << 6) | (next & 0x3f);
-    }
-    const bool invalid = (length == 3 && first == 0xe0 && static_cast<uint8_t>(bytes[offset + 1]) < 0xa0)
-            || (length == 3 && first == 0xed && static_cast<uint8_t>(bytes[offset + 1]) >= 0xa0)
-            || (length == 4 && first == 0xf0 && static_cast<uint8_t>(bytes[offset + 1]) < 0x90)
-            || (length == 4 && first == 0xf4 && static_cast<uint8_t>(bytes[offset + 1]) >= 0x90);
-    if (invalid) { ++offset; codepoint = 0xfffd; return true; }
-    offset += length;
-    return true;
-}
-
 // JNI calls originate from the Java-created inference worker, so this JNIEnv
 // is already attached. Send complete UTF-8 code-point sequences as byte arrays;
 // Java's modified UTF-8 rules are never involved.
