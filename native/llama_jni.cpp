@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstdint>
 #include <mutex>
+#include <cmath>
 #include <string>
 #include <vector>
 #include "llama.h"
@@ -20,11 +21,13 @@ llama_model *g_model = nullptr;
 llama_context *g_context = nullptr;
 llama_sampler *g_sampler = nullptr;
 bool g_backend_initialized = false;
+bool g_embedding_mode = false;
 
 void release_model() {
     if (g_sampler) { llama_sampler_free(g_sampler); g_sampler = nullptr; }
     if (g_context) { llama_free(g_context); g_context = nullptr; }
     if (g_model) { llama_model_free(g_model); g_model = nullptr; }
+    g_embedding_mode = false;
 }
 std::string from_java(JNIEnv *env, jstring value) {
     if (!value) return {};
@@ -75,7 +78,7 @@ jstring fail(JNIEnv *env, const char *message) { return to_java(env, message); }
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeLoadModel(
-        JNIEnv *env, jobject, jstring model_path, jint context_size, jint threads) {
+        JNIEnv *env, jobject, jstring model_path, jint context_size, jint threads, jboolean embedding_mode) {
     std::lock_guard<std::mutex> lock(g_mutex);
     release_model();
     const std::string path = from_java(env, model_path);
@@ -87,26 +90,38 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeLoadModel(
     g_model = llama_model_load_from_file(path.c_str(), model_params);
     if (!g_model) return fail(env, "Could not load GGUF model. Check file and available RAM.");
 
+    g_embedding_mode = embedding_mode == JNI_TRUE;
+    if (g_embedding_mode && !llama_model_has_encoder(g_model)) {
+        release_model();
+        return fail(env, "Embedding model must provide an encoder architecture.");
+    }
     llama_context_params params = llama_context_default_params();
     params.n_ctx = static_cast<uint32_t>(std::clamp(context_size, 512, CONTEXT_TOKENS));
     params.n_batch = MAX_BATCH_TOKENS;
     params.n_ubatch = MAX_BATCH_TOKENS;
     params.n_threads = std::clamp(threads, 1, 4);
     params.n_threads_batch = params.n_threads;
+    params.embeddings = g_embedding_mode;
+    if (g_embedding_mode) {
+        params.pooling_type = LLAMA_POOLING_TYPE_MEAN;
+        params.attention_type = LLAMA_ATTENTION_TYPE_NON_CAUSAL;
+    }
     g_context = llama_init_from_model(g_model, params);
     if (!g_context) {
         release_model();
         return fail(env, "Could not allocate llama context. Close other apps or reduce context.");
     }
-    g_sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
-    if (!g_sampler) {
-        release_model();
-        return fail(env, "Could not create sampler.");
+    if (!g_embedding_mode) {
+        g_sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
+        if (!g_sampler) {
+            release_model();
+            return fail(env, "Could not create sampler.");
+        }
+        llama_sampler_chain_add(g_sampler, llama_sampler_init_penalties(
+                llama_vocab_n_tokens(llama_model_get_vocab(g_model)), 64, 1.1f, 0.0f, 0.0f));
+        llama_sampler_chain_add(g_sampler, llama_sampler_init_temp(0.7f));
+        llama_sampler_chain_add(g_sampler, llama_sampler_init_dist(0));
     }
-    llama_sampler_chain_add(g_sampler, llama_sampler_init_penalties(
-            llama_vocab_n_tokens(llama_model_get_vocab(g_model)), 64, 1.1f, 0.0f, 0.0f));
-    llama_sampler_chain_add(g_sampler, llama_sampler_init_temp(0.7f));
-    llama_sampler_chain_add(g_sampler, llama_sampler_init_dist(0));
     __android_log_print(ANDROID_LOG_INFO, TAG, "Model loaded: mmap, ctx=%u, threads=%d",
                         params.n_ctx, params.n_threads);
     return nullptr;
@@ -116,7 +131,7 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
         JNIEnv *env, jobject, jstring java_prompt, jint max_tokens, jobject callback) {
     std::lock_guard<std::mutex> lock(g_mutex);
-    if (!g_model || !g_context || !g_sampler) return fail(env, "Load a GGUF model first.");
+    if (!g_model || !g_context || !g_sampler || g_embedding_mode) return fail(env, "Load a chat GGUF model first.");
     const std::string prompt = from_java(env, java_prompt);
     if (prompt.empty()) return fail(env, "Prompt is empty.");
     if (prompt.size() > 65536) return fail(env, "Prompt is too large.");
@@ -190,6 +205,48 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
             return fail(env, "Token callback raised an exception.");
     }
     return nullptr;
+}
+
+
+extern "C" JNIEXPORT jfloatArray JNICALL
+Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeEmbed(
+        JNIEnv *env, jobject, jstring java_text) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (!g_model || !g_context || !g_embedding_mode)
+        return nullptr;
+    const std::string text = from_java(env, java_text);
+    if (text.empty() || text.size() > 8192) return nullptr;
+
+    const llama_vocab *vocab = llama_model_get_vocab(g_model);
+    std::vector<llama_token> tokens(std::max<size_t>(64, text.size() + 8));
+    int32_t count = llama_tokenize(vocab, text.c_str(), static_cast<int32_t>(text.size()),
+                                   tokens.data(), static_cast<int32_t>(tokens.size()), true, false);
+    if (count < 0) {
+        const int32_t required = -count;
+        if (required <= 0 || required > 510) return nullptr;
+        tokens.resize(static_cast<size_t>(required));
+        count = llama_tokenize(vocab, text.c_str(), static_cast<int32_t>(text.size()),
+                               tokens.data(), static_cast<int32_t>(tokens.size()), true, false);
+    }
+    if (count <= 0 || count > 510) return nullptr;
+    tokens.resize(static_cast<size_t>(count));
+    llama_memory_clear(llama_get_memory(g_context), true);
+    llama_batch batch = llama_batch_get_one(tokens.data(), count);
+    if (llama_encode(g_context, batch) != 0) return nullptr;
+
+    const float *embedding = llama_get_embeddings_seq(g_context, 0);
+    const int32_t dimensions = llama_model_n_embd_out(g_model);
+    if (!embedding || dimensions <= 0 || dimensions > 4096) return nullptr;
+    double norm = 0.0;
+    for (int32_t i = 0; i < dimensions; ++i) norm += static_cast<double>(embedding[i]) * embedding[i];
+    if (norm <= 0.0) return nullptr;
+    const float inverse_norm = static_cast<float>(1.0 / std::sqrt(norm));
+    jfloatArray output = env->NewFloatArray(dimensions);
+    if (!output) return nullptr;
+    std::vector<jfloat> normalized(static_cast<size_t>(dimensions));
+    for (int32_t i = 0; i < dimensions; ++i) normalized[static_cast<size_t>(i)] = embedding[i] * inverse_norm;
+    env->SetFloatArrayRegion(output, 0, dimensions, normalized.data());
+    return output;
 }
 
 extern "C" JNIEXPORT void JNICALL
