@@ -1,0 +1,109 @@
+package com.pocketmind.jarvis.models
+
+import android.app.Activity
+import android.net.Uri
+import android.os.Bundle
+import android.provider.OpenableColumns
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequest
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+class ModelsActivity : Activity() {
+    private lateinit var status: TextView
+    private lateinit var qwenProgress: ProgressBar
+    private lateinit var voskProgress: ProgressBar
+    private val workManager by lazy { WorkManager.getInstance(this) }
+    private val modelPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importModel(uri)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 40, 28, 28) }
+        status = TextView(this).apply { text = "Модели хранятся локально в памяти приложения." }
+        qwenProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
+        voskProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
+        layout.addView(status)
+        layout.addView(TextView(this).apply { text = "Qwen2.5 3B Instruct · Q4_K_M · около 2,1 ГБ" })
+        layout.addView(qwenProgress, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        layout.addView(Button(this).apply {
+            text = "Скачать Qwen GGUF"
+            setOnClickListener { enqueue(ModelDownloadWorker.UNIQUE_WORK, OneTimeWorkRequestBuilder<ModelDownloadWorker>().build()) }
+        })
+        layout.addView(Button(this).apply {
+            text = "Выбрать локальный .gguf"
+            setOnClickListener { modelPicker.launch(arrayOf("*/*")) }
+        })
+        layout.addView(TextView(this).apply { text = "Vosk · русская офлайн-модель · около 46 МБ" })
+        layout.addView(voskProgress, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        layout.addView(Button(this).apply {
+            text = "Скачать Vosk русский"
+            setOnClickListener { enqueue(VoskModelDownloadWorker.UNIQUE_WORK, OneTimeWorkRequestBuilder<VoskModelDownloadWorker>().build()) }
+        })
+        layout.addView(Button(this).apply { text = "Назад"; setOnClickListener { finish() } })
+        setContentView(layout)
+        observe(ModelDownloadWorker.UNIQUE_WORK, qwenProgress)
+        observe(VoskModelDownloadWorker.UNIQUE_WORK, voskProgress)
+    }
+
+    private fun enqueue(name: String, request: OneTimeWorkRequest) {
+        workManager.enqueueUniqueWork(name, ExistingWorkPolicy.KEEP, request)
+        status.text = "Загрузка поставлена в очередь."
+    }
+
+    private fun observe(name: String, progress: ProgressBar) {
+        workManager.getWorkInfosForUniqueWorkLiveData(name).observe(this) { infos ->
+            val info = infos.firstOrNull() ?: return@observe
+            progress.progress = info.progress.getInt("progress", if (info.state == WorkInfo.State.SUCCEEDED) 100 else 0)
+            status.text = when (info.state) {
+                WorkInfo.State.ENQUEUED -> "Ожидание сети…"
+                WorkInfo.State.RUNNING -> "Загрузка: ${progress.progress}%"
+                WorkInfo.State.SUCCEEDED -> "Загрузка завершена."
+                WorkInfo.State.FAILED -> "Ошибка загрузки. Проверьте сеть и повторите."
+                WorkInfo.State.CANCELLED -> "Загрузка отменена."
+                else -> "Подготовка…"
+            }
+        }
+    }
+
+    private fun importModel(uri: Uri) {
+        lifecycleScope.launch {
+            status.text = "Копирование GGUF в приватное хранилище…"
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val name = queryName(uri).substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    require(name.endsWith(".gguf", true)) { "Выбранный файл не имеет расширения .gguf." }
+                    val folder = File(getExternalFilesDir(null) ?: filesDir, "models").apply { mkdirs() }
+                    val target = File(folder, name)
+                    contentResolver.openInputStream(uri).use { input ->
+                        requireNotNull(input) { "Не удалось открыть выбранный файл." }
+                        target.outputStream().buffered().use { output -> input.copyTo(output) }
+                    }
+                    getSharedPreferences("pocketmind_models", MODE_PRIVATE)
+                        .edit().putString("selected_model_path", target.absolutePath).apply()
+                }
+            }.onSuccess { status.text = "GGUF импортирован и выбран." }
+                .onFailure { status.text = "Ошибка импорта: ${it.message}" }
+        }
+    }
+
+    private fun queryName(uri: Uri): String {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) return cursor.getString(0) ?: "model.gguf"
+        }
+        return "model.gguf"
+    }
+}
