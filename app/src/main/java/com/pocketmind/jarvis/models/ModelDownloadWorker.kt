@@ -10,12 +10,17 @@ import java.io.File
 
 class ModelDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = try {
+        val modelId = inputData.getString(INPUT_MODEL_ID) ?: DEFAULT_MODEL_ID
+        val spec = requireNotNull(RecommendedModelCatalog.find(modelId)) { "Unknown recommended model: $modelId" }
         val folder = File(applicationContext.filesDir, "models")
-        val model = File(folder, MODEL_FILE)
-        DownloadSupport.download(this, MODEL_URL, model, 4101, "Qwen2.5 3B Instruct Q4_K_M")
-        check(sha256(model) == EXPECTED_SHA256) { "Qwen GGUF checksum mismatch; the downloaded file was rejected." }
+        val model = File(folder, spec.fileName)
+        DownloadSupport.download(this, spec.url, model, 4101, spec.title)
+        check(sha256(model) == spec.sha256) { "GGUF checksum mismatch; the downloaded file was rejected." }
         applicationContext.getSharedPreferences("pocketmind_models", Context.MODE_PRIVATE)
-            .edit().putString("selected_model_path", model.absolutePath).apply()
+            .edit()
+            .putString("selected_model_path", model.absolutePath)
+            .putString("license_${spec.id}", spec.license)
+            .apply()
         Result.success()
     } catch (error: CancellationException) {
         throw error
@@ -37,6 +42,9 @@ class ModelDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
     }
 
     companion object {
+        const val INPUT_MODEL_ID = "model_id"
+        const val DEFAULT_MODEL_ID = "qwen25-3b-q4_k_m"
+
         const val UNIQUE_WORK = "pocketmind-qwen-3b-download"
         const val MODEL_FILE = "qwen2.5-3b-instruct-q4_k_m.gguf"
         const val MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/7dabda4d13d513e3e842b20f0d435c732f172cbe/qwen2.5-3b-instruct-q4_k_m.gguf?download=true"
