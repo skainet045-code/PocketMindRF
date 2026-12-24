@@ -67,6 +67,19 @@ class ModelsActivity : ComponentActivity() {
             }
         })
         layout.addView(Button(this).apply {
+            text = "Отменить загрузку Qwen"
+            setOnClickListener { workManager.cancelUniqueWork(ModelDownloadWorker.UNIQUE_WORK); status.text = "Отмена загрузки Qwen запрошена." }
+        })
+        layout.addView(Button(this).apply {
+            text = "Удалить локальную модель Qwen"
+            setOnClickListener {
+                workManager.cancelUniqueWork(ModelDownloadWorker.UNIQUE_WORK)
+                File(filesDir, "models/${ModelDownloadWorker.MODEL_FILE}").delete()
+                getSharedPreferences("pocketmind_models", MODE_PRIVATE).edit().remove("selected_model_path").apply()
+                status.text = "Локальная модель Qwen удалена."
+            }
+        })
+        layout.addView(Button(this).apply {
             text = "Выбрать локальный .gguf"
             setOnClickListener { modelPicker.launch(arrayOf("*/*")) }
         })
@@ -99,7 +112,7 @@ class ModelsActivity : ComponentActivity() {
             progress.progress = info.progress.getInt("progress", if (info.state == WorkInfo.State.SUCCEEDED) 100 else 0)
             status.text = when (info.state) {
                 WorkInfo.State.ENQUEUED -> "Ожидание сети…"
-                WorkInfo.State.RUNNING -> "Загрузка: ${progress.progress}%"
+                WorkInfo.State.RUNNING -> "Загрузка: ${progress.progress}% · ${info.progress.getString("speed") ?: "скорость вычисляется"}"
                 WorkInfo.State.SUCCEEDED -> "Загрузка завершена."
                 WorkInfo.State.FAILED -> "Ошибка загрузки. Проверьте сеть и повторите."
                 WorkInfo.State.CANCELLED -> "Загрузка отменена."
