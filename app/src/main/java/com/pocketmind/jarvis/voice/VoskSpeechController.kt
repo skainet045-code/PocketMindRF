@@ -15,11 +15,18 @@ class VoskSpeechController(context: Context) {
     private var recognizer: Recognizer? = null
     private var speechService: SpeechService? = null
 
+    /** True only when the expected offline model directory is present on disk. */
+    val isModelAvailable: Boolean
+        get() {
+            val modelDir = File(appContext.filesDir, "vosk-model-small-ru-0.22")
+            return File(modelDir, "conf").isDirectory || File(modelDir, "am").isDirectory
+        }
+
     @SuppressLint("MissingPermission")
     fun start(onText: (String, Boolean) -> Unit, onError: (String) -> Unit) {
         stop()
         val modelDir = File(appContext.filesDir, "vosk-model-small-ru-0.22")
-        check(File(modelDir, "conf").isDirectory || File(modelDir, "am").isDirectory) {
+        check(isModelAvailable) {
             "Сначала скачайте русскую модель Vosk на экране моделей."
         }
         val loadedModel = Model(modelDir.absolutePath)
