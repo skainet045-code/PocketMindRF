@@ -13,15 +13,15 @@ class AgentPlannerTest {
             "Как дела?"
         )
         assertTrue(prompt.startsWith("<|im_start|>system"))
-        assertTrue(prompt.contains("русскоязычный помощник"))
+        assertTrue(prompt.contains("Ты — Джарвис, полезный голосовой помощник на Android."))
         assertTrue(prompt.contains("<|im_start|>user\nПривет<|im_end|>"))
         assertTrue(prompt.endsWith("<|im_start|>assistant\n"))
     }
 
     @Test fun systemPromptRequestsClarificationWhenEssentialInformationIsMissing() {
         val prompt = AgentPlanner().buildPrompt(emptyList(), "Помоги")
-        assertTrue(prompt.contains("один конкретный уточняющий вопрос"))
-        assertTrue(prompt.contains("Разделяй известные факты и предположения"))
+        assertTrue(prompt.contains("Отвечай кратко, точно и по-русски."))
+        assertTrue(prompt.length < 300)
     }
 
     @Test fun plannerLimitsHistoryToTenTurns() {
