@@ -2,6 +2,7 @@ package com.pocketmind.jarvis.agent
 
 import com.pocketmind.jarvis.memory.ChatTurn
 import com.pocketmind.jarvis.memory.MemoryRecord
+import com.pocketmind.jarvis.memory.LocalMemoryRanker
 
 /**
  * Builds a bounded Qwen ChatML prompt.
@@ -17,8 +18,7 @@ class AgentPlanner {
         memories: List<MemoryRecord> = emptyList()
     ): String {
         val safeHistory = selectHistory(history)
-        // MemoryStore supplies vector-ranked notes; preserve that ranking in the prompt.
-        val relevantMemories = memories.take(MAX_MEMORIES)
+        val relevantMemories = LocalMemoryRanker.rank(userMessage, memories, MAX_MEMORIES)
         val memoryContext = relevantMemories.joinToString("\n") {
             "- ${sanitize(it.key, 100)}: ${sanitize(it.value, MEMORY_VALUE_CHARS)}"
         }
