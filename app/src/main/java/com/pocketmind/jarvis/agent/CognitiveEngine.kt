@@ -58,9 +58,9 @@ class CognitiveEngine(
         return when {
             listOf("спланируй", "составь план", "распиши шаги", "организуй", "как подготовиться").any { text.contains(it) } ->
                 CognitiveIntent.PLANNING
-            listOf("сравни", "сравнение", "чем отличается", "разница между", "что лучше").any(text::contains) ->
+            listOf("сравни", "сравнение", "чем отличается", "разница между", "что лучше").any { text.contains(it) } ->
                 CognitiveIntent.COMPARISON
-            listOf("напиши", "придумай", "сочини", "составь письмо", "создай текст").any(text::contains) ->
+            listOf("напиши", "придумай", "сочини", "составь письмо", "создай текст").any { text.contains(it) } ->
                 CognitiveIntent.CREATIVE
             text.endsWith("?") || listOf("почему", "зачем", "когда", "где", "кто", "сколько", "как ").any { text.startsWith(it) } ->
                 CognitiveIntent.QUESTION
