@@ -69,6 +69,15 @@ class AgentPlannerTest {
         assertTrue(prompt.indexOf("город: Лондон") < prompt.indexOf("любимый цвет: синий"))
     }
 
+    @Test fun preservesSemanticMemoryRankingSuppliedByTheRetriever() {
+        val memories = listOf(
+            MemoryRecord("смысловой результат", "первый", 1L, List(384) { 0.1f }),
+            MemoryRecord("лексический fallback", "второй", 2L)
+        )
+        val prompt = AgentPlanner().buildPrompt(emptyList(), "запрос", memories)
+        assertTrue(prompt.indexOf("смысловой результат: первый") < prompt.indexOf("лексический fallback: второй"))
+    }
+
     @Test fun historyHasAnOverallCharacterBudget() {
         val history = (1..10).map { ChatTurn("user", "x".repeat(1800), it.toLong()) }
         val prompt = AgentPlanner().buildPrompt(history, "последний вопрос")
