@@ -11,6 +11,7 @@ import androidx.work.ForegroundInfo
 import androidx.work.workDataOf
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -37,7 +38,9 @@ internal object DownloadSupport {
         destination.parentFile?.mkdirs()
         val temporary = File(destination.parentFile, destination.name + ".part")
         val request = Request.Builder().url(url).header("Accept-Encoding", "identity").build()
-        client.newCall(request).execute().use { response ->
+        val call = client.newCall(request)
+        workerContext.job.invokeOnCompletion { cause -> if (cause != null) call.cancel() }
+        call.execute().use { response ->
             if (!response.isSuccessful) error("HTTP ${response.code} while downloading model.")
             val body = response.body ?: error("Empty download response.")
             val total = body.contentLength()
