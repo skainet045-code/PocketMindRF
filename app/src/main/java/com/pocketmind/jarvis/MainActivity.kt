@@ -100,6 +100,14 @@ class MainActivity : ComponentActivity() {
         promptInput.text.clear()
         memory.append("user", userText)
         appendTranscript("Вы: $userText\n")
+        val rememberedFact = RememberCommandParser.parse(userText)
+        if (rememberedFact != null) {
+            memory.remember("user_fact", rememberedFact)
+            val confirmation = "Хорошо, сохранил это в локальной памяти."
+            memory.append("assistant", confirmation)
+            appendTranscript("JARVIS: $confirmation\n\n")
+            return
+        }
         generationJob = lifecycleScope.launch {
             stopGenerationButton.isEnabled = true
             try {
@@ -109,11 +117,14 @@ class MainActivity : ComponentActivity() {
                 if (!LlamaBridge.isLoaded()) LlamaBridge.loadModel(File(modelPath), contextSize = 4096, threads = 4)
                 val prompt = planner.buildPrompt(memory.recent().dropLast(1), userText, memory.recall(userText))
                 val answer = StringBuilder()
+                val sentenceChunker = SentenceChunker()
                 appendTranscript("JARVIS: ")
                 LlamaBridge.generate(prompt, 256).collect { token ->
                     answer.append(token)
                     appendTranscript(token)
+                    sentenceChunker.append(token).forEach { tts.speakQueued(it) }
                 }
+                sentenceChunker.finish().takeIf { it.isNotBlank() }?.let { tts.speakQueued(it) }
                 appendTranscript("\n\n")
                 memory.append("assistant", answer.toString())
                 memory.learnFromResult("local_llm_reply", "Generated ${answer.length} characters", answer.isNotBlank())
