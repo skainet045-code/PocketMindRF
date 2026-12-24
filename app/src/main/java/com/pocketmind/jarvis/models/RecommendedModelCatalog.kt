@@ -43,12 +43,12 @@ object RecommendedModelCatalog {
         RecommendedModel(
             id = "gemma2-2b-q4_k_m",
             title = "Google Gemma 2 2B Instruct · Q4_K_M",
-            fileName = "gemma-2b-it.Q4_K_M.gguf",
-            url = "https://huggingface.co/mlabonne/gemma-2b-it-GGUF/resolve/46cf0c3/gemma-2b-it.Q4_K_M.gguf?download=true",
-            sha256 = "11f99945ab88ae228a0419fd237dda9c7f8edc25225eb4cb63f96b4e6d9b8284",
+            fileName = "gemma-2-2b-it-Q4_K_M.gguf",
+            url = "https://huggingface.co/bartowski/gemma-2-2b-it-GGUF/resolve/855f67caed130e1befc571b52bd181be2e858883/gemma-2-2b-it-Q4_K_M.gguf?download=true",
+            sha256 = "e0aee85060f168f0f2d8473d7ea41ce2f3230c1bc1374847505ea599288a7787",
             license = "Gemma Terms of Use",
             licenseUrl = "https://ai.google.dev/gemma/terms",
-            sizeBytes = 1_500_000_000L,
+            sizeBytes = 1_710_000_000L,
             deviceGuidance = "Компактная Gemma 2; на Helio G99 ожидается умеренная скорость, зависит от контекста и охлаждения."
         ),
         RecommendedModel(
