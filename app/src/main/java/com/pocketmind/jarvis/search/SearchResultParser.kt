@@ -91,7 +91,7 @@ object SearchResultParser {
         val uri = runCatching { URI(candidate) }.getOrNull() ?: return null
         val scheme = uri.scheme?.lowercase()
         val host = uri.host?.lowercase()?.trimEnd('.') ?: return null
-        if (scheme != "https" && scheme != "http") return null
+        if (scheme != "https") return null
         if (host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
             host.endsWith(".internal") || host == "metadata.google.internal") return null
         if (isIpLiteral(host) && !isPublicAddress(host)) return null
