@@ -15,6 +15,37 @@ Required attribution notice for any distribution of Qwen Materials:
 
 The user is responsible for reviewing and complying with the model license before downloading or using the weights.
 
+
+## Qwen2.5-1.5B-Instruct-GGUF (Q4_0)
+
+- Source: https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF
+- Pinned repository revision: `dd26da440ef0330c47919d1ecae0966d24022222`
+- File: `qwen2.5-1.5b-instruct-q4_0.gguf` (about 1.07 GB)
+- SHA-256: `dcd819ff094852c38faba6873d8ff0c9d51eadb2844539e52042ae5d647bbfdb`
+- License: Apache-2.0, as declared by the upstream Qwen model repository.
+
+The model is downloaded only after an explicit user action and verified against the SHA-256 digest before it is selected. It is not bundled in the APK.
+
+## Google Gemma 2 2B IT (Q4_K_M)
+
+- Source: https://huggingface.co/bartowski/gemma-2-2b-it-GGUF
+- Pinned repository revision: `855f67caed130e1befc571b52bd181be2e858883`
+- File: `gemma-2-2b-it-Q4_K_M.gguf` (about 1.71 GB)
+- SHA-256: `e0aee85060f168f0f2d8473d7ea41ce2f3230c1bc1374847505ea599288a7787`
+- License: [Google Gemma Terms of Use](https://ai.google.dev/gemma/terms).
+
+This is Gemma 2 2B, not Gemma 3 2B. The user must review and accept the Gemma terms before downloading. The model is not bundled in the APK and is SHA-256 verified after download.
+
+## Google Gemma 3 4B IT (Q4_K_M)
+
+- Source: https://huggingface.co/ggml-org/gemma-3-4b-it-GGUF
+- Pinned repository revision: `7ddf7a923f24ec4f18b8d75dd95baebbb61036b4`
+- File: `gemma-3-4b-it-Q4_K_M.gguf` (about 2.49 GB)
+- SHA-256: `882e8d2db44dc554fb0ea5077cb7e4bc49e7342a1f0da57901c0802ea21a0863`
+- License: [Google Gemma Terms of Use](https://ai.google.dev/gemma/terms).
+
+Gemma 3 4B is intended for devices with sufficient free memory; it is likely to be slow on Helio G99. The user must review and accept the Gemma terms before downloading. The model is not bundled in the APK and is SHA-256 verified after download.
+
 ## Vosk Russian model
 
 - Source: https://alphacephei.com/vosk/models

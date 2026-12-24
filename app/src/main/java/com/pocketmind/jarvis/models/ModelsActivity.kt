@@ -21,9 +21,12 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.workDataOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.pocketmind.jarvis.llm.AdaptiveModelSelector
+import com.pocketmind.jarvis.llm.DeviceCapabilityProfiler
 import com.pocketmind.jarvis.llm.LocalModelCatalog
 import com.pocketmind.jarvis.llm.LocalModelDispatcher
 import com.pocketmind.jarvis.memory.MemoryStore
@@ -60,6 +63,9 @@ class ModelsActivity : ComponentActivity() {
             text = "Мульти-ИИ: диспетчер загружает одну GGUF за раз. Импортируйте дополнительные модели: имя файла с coder/code направляет запросы на программирование, translate/NLLB — на перевод. Vision: встроенный локальный анализ меток объектов и OCR латиницы и опционально кириллицы (Tesseract); это не полноценное мультимодальное понимание."
         })
         layout.addView(TextView(this).apply { text = "Qwen2.5 3B Instruct · Q4_K_M · около 1,9 ГБ" })
+        layout.addView(TextView(this).apply {
+            text = "Скорость на Helio G99: умеренная, ответы будут медленнее, чем у Qwen 1.5B. На флагманах с большим объёмом RAM и большим числом ядер модель раскроется лучше."
+        })
         layout.addView(TextView(this).apply {
             text = "Лицензия Qwen Research: разрешено некоммерческое использование. Для коммерческого использования нужна отдельная лицензия Alibaba Cloud."
         })
@@ -102,6 +108,7 @@ class ModelsActivity : ComponentActivity() {
                 status.text = "Локальная модель Qwen удалена."
             }
         })
+        addRecommendedModels(layout)
         layout.addView(Button(this).apply {
             text = "Импортировать .gguf с телефона"
             setOnClickListener { modelPicker.launch(arrayOf("application/octet-stream", "*/*")) }
@@ -273,8 +280,12 @@ class ModelsActivity : ComponentActivity() {
         modelInventory.removeAllViews()
         val folder = File(filesDir, "models")
         val models = LocalModelCatalog.installed(folder.listFiles()?.toList().orEmpty())
-        val selected = getSharedPreferences("pocketmind_models", MODE_PRIVATE)
-            .getString("selected_model_path", null)
+        val modelPreferences = getSharedPreferences("pocketmind_models", MODE_PRIVATE)
+        val manualSelection = modelPreferences.getString("model_selection_mode", "auto") == "manual"
+        val selected = if (manualSelection) modelPreferences.getString("selected_model_path", null)
+            else AdaptiveModelSelector.select(
+                DeviceCapabilityProfiler.profile(this), models, null
+            ).file?.absolutePath
         if (models.isEmpty()) {
             modelInventory.addView(TextView(this).apply {
                 text = "Пока нет импортированных GGUF. Загрузите Qwen или импортируйте совместимую модель."
@@ -296,14 +307,15 @@ class ModelsActivity : ComponentActivity() {
             row.addView(TextView(this).apply {
                 val sizeMb = model.length().toDouble() / (1024.0 * 1024.0)
                 text = role + " · " + String.format(java.util.Locale.ROOT, "%.1f", sizeMb) +
-                    " МБ\n" + model.name + if (isSelected) "\nВыбрана как основная" else ""
+                    " МБ\n" + model.name + if (isSelected) "\n" + if (manualSelection) "Выбрана вручную" else "Выбрана автоматически" else ""
             })
             if (!isSelected) {
                 row.addView(Button(this).apply {
                     text = "Сделать основной"
                     setOnClickListener {
                         getSharedPreferences("pocketmind_models", MODE_PRIVATE).edit()
-                            .putString("selected_model_path", model.absolutePath).apply()
+                            .putString("selected_model_path", model.absolutePath)
+                            .putString("model_selection_mode", "manual").apply()
                         refreshModelInventory()
                         status.text = "Основная модель изменена. Специалисты кода и перевода выбираются автоматически по имени файла."
                     }
@@ -311,6 +323,65 @@ class ModelsActivity : ComponentActivity() {
             }
             modelInventory.addView(row)
         }
+    }
+
+    private fun addRecommendedModels(layout: LinearLayout) {
+        layout.addView(TextView(this).apply {
+            text = "Рекомендуемые локальные модели · Gemma 3 2B не выпускается: для 2B доступна Gemma 2, для Gemma 3 — 4B."
+            textSize = 17f
+        })
+        layout.addView(Button(this).apply {
+            text = "Автоматически выбирать лучшую модель для устройства"
+            setOnClickListener {
+                getSharedPreferences("pocketmind_models", MODE_PRIVATE).edit()
+                    .putString("model_selection_mode", "auto")
+                    .remove("selected_model_path")
+                    .apply()
+                refreshModelInventory()
+                activateSelectedModel()
+                status.text = "Автовыбор включён: модель и профиль подбираются по свободной RAM, CPU и тепловому состоянию."
+            }
+        })
+        RecommendedModelCatalog.all
+            .filterNot { it.id == ModelDownloadWorker.DEFAULT_MODEL_ID }
+            .forEach { model ->
+                val sizeGb = model.sizeBytes.toDouble() / (1024.0 * 1024.0 * 1024.0)
+                layout.addView(TextView(this).apply {
+                    text = "${model.title} · около ${String.format(java.util.Locale.ROOT, "%.2f", sizeGb)} ГБ\nЛицензия: ${model.license}\n${model.deviceGuidance}"
+                    setPadding(0, 12, 0, 4)
+                })
+                layout.addView(Button(this).apply {
+                    text = "Открыть лицензию / условия"
+                    setOnClickListener {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(model.licenseUrl)))
+                    }
+                })
+                val requiresGemmaConsent = model.license.startsWith("Gemma")
+                val consent = CheckBox(this).apply {
+                    text = if (requiresGemmaConsent) "Я ознакомился с условиями Google Gemma и принимаю их." else "Я ознакомился с лицензией модели."
+                    isChecked = !requiresGemmaConsent
+                }
+                layout.addView(consent)
+                layout.addView(Button(this).apply {
+                    text = "Скачать ${model.title}"
+                    isEnabled = consent.isChecked
+                    consent.setOnCheckedChangeListener { _, checked -> isEnabled = checked }
+                    setOnClickListener {
+                        if (!consent.isChecked) return@setOnClickListener
+                        if (requiresGemmaConsent) {
+                            getSharedPreferences("pocketmind_models", MODE_PRIVATE).edit()
+                                .putBoolean("gemma_terms_accepted_${model.id}", true).apply()
+                        }
+                        val workName = "pocketmind-model-${model.id}"
+                        val request = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
+                            .setInputData(workDataOf(ModelDownloadWorker.INPUT_MODEL_ID to model.id))
+                            .setConstraints(networkConstraints())
+                            .build()
+                        enqueue(workName, request)
+                        observe(workName, qwenProgress)
+                    }
+                })
+            }
     }
 
     private fun networkConstraints() =
@@ -325,7 +396,7 @@ class ModelsActivity : ComponentActivity() {
         workManager.getWorkInfosForUniqueWorkLiveData(name).observe(this) { infos ->
             val info = infos.firstOrNull() ?: return@observe
             progress.progress = info.progress.getInt("progress", if (info.state == WorkInfo.State.SUCCEEDED) 100 else 0)
-            if (info.state == WorkInfo.State.SUCCEEDED && name == ModelDownloadWorker.UNIQUE_WORK) {
+            if (info.state == WorkInfo.State.SUCCEEDED && (name == ModelDownloadWorker.UNIQUE_WORK || name.startsWith("pocketmind-model-"))) {
                 refreshModelInventory()
                 activateSelectedModel()
             }
@@ -396,9 +467,16 @@ class ModelsActivity : ComponentActivity() {
     }
 
     private fun activateSelectedModel() {
-        val selected = getSharedPreferences("pocketmind_models", MODE_PRIVATE)
-            .getString("selected_model_path", null) ?: return
-        activateModelFile(File(selected))
+        val preferences = getSharedPreferences("pocketmind_models", MODE_PRIVATE)
+        val manual = preferences.getString("model_selection_mode", "auto") == "manual"
+        val selected = if (manual) {
+            preferences.getString("selected_model_path", null)?.let(::File)
+        } else {
+            val folder = File(filesDir, "models")
+            val installed = LocalModelCatalog.installed(folder.listFiles()?.toList().orEmpty())
+            AdaptiveModelSelector.select(DeviceCapabilityProfiler.profile(this), installed).file
+        } ?: return
+        activateModelFile(selected)
     }
 
     private fun activateModelFile(file: File) {

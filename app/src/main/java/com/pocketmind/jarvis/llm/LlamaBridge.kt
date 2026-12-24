@@ -42,19 +42,20 @@ object LlamaBridge {
         }
     }
 
-    private external fun nativeLoadModel(path: String, contextSize: Int, threads: Int, embeddingMode: Boolean): String?
+    private external fun nativeLoadModel(path: String, contextSize: Int, threads: Int, batchThreads: Int, batchTokens: Int, ubatchTokens: Int, embeddingMode: Boolean): String?
     private external fun nativeEmbed(text: String): FloatArray?
     private external fun nativeGenerate(prompt: String, maxTokens: Int, generationId: Long, callback: TokenCallback): String?
     private external fun nativeBeginGeneration(): Long
     private external fun nativeCancel(generationId: Long)
     private external fun nativeClose()
+    private external fun nativeChatTemplate(): ByteArray?
 
-    suspend fun loadModel(file: File, contextSize: Int = 1024, threads: Int = 4, embeddingMode: Boolean = false) {
+    suspend fun loadModel(file: File, contextSize: Int = 1024, threads: Int = 4, embeddingMode: Boolean = false, batchThreads: Int = threads, batchTokens: Int = 256, ubatchTokens: Int = 256) {
         requireNativeLibrary()
         require(file.isFile && file.extension.equals("gguf", true)) { "Выберите существующий файл GGUF." }
         withContext(Dispatchers.IO) {
             loaded = false
-            val error = nativeLoadModel(file.absolutePath, contextSize.coerceIn(512, 1024), threads.coerceIn(1, 4), embeddingMode)
+            val error = nativeLoadModel(file.absolutePath, contextSize.coerceIn(512, 8192), threads.coerceIn(1, 16), batchThreads.coerceIn(1, 16), batchTokens.coerceIn(64, 1024), ubatchTokens.coerceIn(64, 512), embeddingMode)
             check(error == null) { error ?: "Не удалось загрузить модель." }
             loaded = true
             this@LlamaBridge.embeddingMode = embeddingMode
@@ -105,6 +106,10 @@ object LlamaBridge {
         require(text.isNotBlank()) { "Текст для векторизации пуст." }
         require(text.length <= 4000) { "Текст для векторизации слишком длинный." }
         requireNotNull(nativeEmbed(text)) { "Локальная модель не смогла построить embedding." }
+    }
+
+    suspend fun chatTemplateMetadata(): String? = withContext(Dispatchers.IO) {
+        if (!loaded || embeddingMode) null else nativeChatTemplate()?.toString(Charsets.UTF_8)
     }
 
     /** True only when System.loadLibrary completed successfully for this process. */

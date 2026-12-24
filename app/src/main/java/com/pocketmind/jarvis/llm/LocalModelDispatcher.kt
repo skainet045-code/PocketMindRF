@@ -15,7 +15,8 @@ data class ModelDispatch(
     val modelFile: File?,
     val prompt: String,
     val note: String,
-    val supported: Boolean
+    val supported: Boolean,
+    val runtimeProfile: ModelRuntimeProfile? = null
 )
 
 /**
@@ -36,23 +37,34 @@ class LocalModelDispatcher(context: Context) {
         val task = if (hasVisionContext && classifiedTask == ModelTask.GENERAL) ModelTask.VISION else classifiedTask
         val folder = File(appContext.filesDir, "models")
         val files = LocalModelCatalog.installed(folder.listFiles()?.toList().orEmpty())
-        val selectedPath = appContext.getSharedPreferences("pocketmind_models", Context.MODE_PRIVATE)
-            .getString("selected_model_path", null)
+        val modelPreferences = appContext.getSharedPreferences("pocketmind_models", Context.MODE_PRIVATE)
+        val manualSelection = modelPreferences.getString("model_selection_mode", "auto") == "manual"
+        val selectedPath = if (manualSelection) modelPreferences.getString("selected_model_path", null) else null
         val modelTask = if (task == ModelTask.VISION) ModelTask.GENERAL else task
-        val choice = LocalModelCatalog.resolve(modelTask, files, selectedPath)
-        val supported = choice.file != null
+        val choice = if (manualSelection && selectedPath != null) {
+            LocalModelCatalog.resolve(ModelTask.GENERAL, files, selectedPath)
+        } else LocalModelCatalog.resolve(modelTask, files, null)
+        val adaptivePreferred = if (manualSelection || choice.isSpecialist) choice.file else null
+        val adaptive = AdaptiveModelSelector.select(DeviceCapabilityProfiler.profile(appContext), files, adaptivePreferred)
+        val selectedFile = adaptive.file
+        val effectiveRuntime = ModelRuntimeSettings.resolve(appContext, adaptive.runtimeProfile)
+        val supported = selectedFile != null
         val prompt = specialize(basePrompt, if (task == ModelTask.VISION) ModelTask.GENERAL else task) +
             if (hasVisionContext) "\n\n" + visionContext +
                 "\n\nОтветь на вопрос пользователя, опираясь только на эти результаты локального анализа." else ""
+        val selectionNote = if (manualSelection) {
+            "${choice.explanation} ${adaptive.explanation}"
+        } else adaptive.explanation
         val note = if (hasVisionContext) {
-            "Изображение обработано локально: метки объектов и ML Kit OCR латиницы; при установленной rus.traineddata также выполняется Tesseract OCR кириллицы; " + choice.explanation
-        } else choice.explanation
+            "Изображение обработано локально: метки объектов, OCR и описание переданы как текстовый контекст. $selectionNote"
+        } else selectionNote
         return ModelDispatch(
             task = task,
-            modelFile = choice.file,
+            modelFile = selectedFile,
             prompt = prompt,
             note = note,
-            supported = supported
+            supported = supported,
+            runtimeProfile = effectiveRuntime
         )
     }
 
@@ -64,12 +76,17 @@ class LocalModelDispatcher(context: Context) {
         check(LlamaBridge.isNativeLibraryAvailable()) {
             LlamaBridge.nativeLibraryLoadError() ?: "Нативная библиотека llama.cpp недоступна."
         }
+        val selection = AdaptiveModelSelector.select(DeviceCapabilityProfiler.profile(appContext), listOf(file), file)
+        require(selection.file != null) { selection.explanation }
+        val runtime = ModelRuntimeSettings.resolve(appContext, selection.runtimeProfile)
         if (!LlamaBridge.isLoaded() || LlamaBridge.isEmbeddingModelLoaded() ||
-            loadedPath != file.absolutePath) {
+            loadedPath != file.absolutePath || loadedRuntimeProfile != runtime) {
             if (LlamaBridge.isLoaded()) LlamaBridge.close()
             loadedPath = null
-            LlamaBridge.loadModel(file, contextSize = 1024, threads = 4)
+            loadedRuntimeProfile = null
+            LocalLlmEngine.loadModel(file, contextSize = runtime.contextTokens, threads = runtime.decodeThreads, batchThreads = runtime.batchThreads, batchTokens = runtime.batchTokens, ubatchTokens = runtime.ubatchTokens)
             loadedPath = file.absolutePath
+            loadedRuntimeProfile = runtime
         }
     }
 
@@ -82,8 +99,10 @@ class LocalModelDispatcher(context: Context) {
         if (!LlamaBridge.isEmbeddingModelLoaded() || loadedPath != file.absolutePath) {
             if (LlamaBridge.isLoaded()) LlamaBridge.close()
             loadedPath = null
-            LlamaBridge.loadModel(file, contextSize = 512, threads = 2, embeddingMode = true)
+            loadedRuntimeProfile = null
+            LocalLlmEngine.loadModel(file, contextSize = 512, threads = 2, embeddingMode = true)
             loadedPath = file.absolutePath
+            loadedRuntimeProfile = null
         }
         val vector = LlamaBridge.embed(prefix + text.take(3500))
         check(vector.size == EMBEDDING_DIMENSIONS && vector.all { it.isFinite() }) {
@@ -99,13 +118,17 @@ class LocalModelDispatcher(context: Context) {
             require(file.isFile && file.extension.equals("gguf", true)) {
                 "Локальная модель исчезла или имеет неверный формат. Откройте «Модели» и проверьте файлы."
             }
-            if (!LlamaBridge.isLoaded() || loadedPath != file.absolutePath) {
+            val runtime = dispatch.runtimeProfile ?: ModelRuntimeSettings.resolve(appContext, AdaptiveModelSelector.runtimeFor(DeviceCapabilityProfiler.profile(appContext)))
+            if (!LlamaBridge.isLoaded() || LlamaBridge.isEmbeddingModelLoaded() ||
+                loadedPath != file.absolutePath || loadedRuntimeProfile != runtime) {
                 if (LlamaBridge.isLoaded()) LlamaBridge.close()
                 loadedPath = null
-                LlamaBridge.loadModel(file, contextSize = 1024, threads = 4)
+                loadedRuntimeProfile = null
+                LocalLlmEngine.loadModel(file, contextSize = runtime.contextTokens, threads = runtime.decodeThreads, batchThreads = runtime.batchThreads, batchTokens = runtime.batchTokens, ubatchTokens = runtime.ubatchTokens)
                 loadedPath = file.absolutePath
+                loadedRuntimeProfile = runtime
             }
-            emitAll(LlamaBridge.generate(dispatch.prompt, maxTokens))
+            emitAll(LocalLlmEngine.generate(dispatch.prompt, maxTokens))
         }
     }
 
@@ -123,12 +146,13 @@ class LocalModelDispatcher(context: Context) {
     companion object {
         private val nativeContextLock = Mutex()
         @Volatile private var loadedPath: String? = null
+        @Volatile private var loadedRuntimeProfile: ModelRuntimeProfile? = null
 
         const val EMBEDDING_MODEL_FILE = "multilingual-e5-small-q8_0.gguf"
         const val MIN_EMBEDDING_MODEL_BYTES = 100L * 1024L * 1024L
         const val EMBEDDING_MODEL_SHA256 = "0c8121ff78e59b264eff9e4744898d1f870e10387acbacc68a2ba0124a220635"
         const val EMBEDDING_DIMENSIONS = 384
-        fun clearLoadedPath() { loadedPath = null }
+        fun clearLoadedPath() { loadedPath = null; loadedRuntimeProfile = null }
     }
 }
 

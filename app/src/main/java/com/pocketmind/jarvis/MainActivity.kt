@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.widget.Switch
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -34,6 +35,8 @@ import com.pocketmind.jarvis.agent.TaskPlanner
 import com.pocketmind.jarvis.agent.AgentTaskPlan
 import com.pocketmind.jarvis.agent.PlanExecutor
 import com.pocketmind.jarvis.agent.VoiceCommandParser
+import com.pocketmind.jarvis.agent.IntentRouter
+import com.pocketmind.jarvis.agent.AssistantIntent
 import com.pocketmind.jarvis.agent.ResponseReflector
 import com.pocketmind.jarvis.agent.Readiness
 import com.pocketmind.jarvis.agent.RuntimeReadiness
@@ -42,13 +45,24 @@ import com.pocketmind.jarvis.agent.ToolRegistry
 import com.pocketmind.jarvis.llm.LlamaBridge
 import com.pocketmind.jarvis.llm.GenerationEvent
 import com.pocketmind.jarvis.llm.LocalModelDispatcher
+import com.pocketmind.jarvis.llm.AdaptiveModelSelector
+import com.pocketmind.jarvis.llm.DeviceCapabilityProfiler
 import com.pocketmind.jarvis.memory.MemoryStore
 import com.pocketmind.jarvis.memory.RememberCommandParser
 import com.pocketmind.jarvis.voice.SentenceChunker
 import com.pocketmind.jarvis.models.ModelsActivity
+import com.pocketmind.jarvis.tasks.TasksActivity
+import com.pocketmind.jarvis.tasks.TaskDatabase
+import com.pocketmind.jarvis.tasks.TaskCaptureParser
+import com.pocketmind.jarvis.tasks.TaskReminderScheduler
+import com.pocketmind.jarvis.documents.DocumentImportActivity
+import com.pocketmind.jarvis.documents.DocumentTextProcessor
+import com.pocketmind.jarvis.settings.PerformanceSettingsActivity
 import com.pocketmind.jarvis.vision.LocalVisionAnalyzer
 import com.pocketmind.jarvis.voice.AssistantTts
 import com.pocketmind.jarvis.voice.VoskSpeechController
+import com.pocketmind.jarvis.search.DeepWebSearchEngine
+import com.pocketmind.jarvis.search.RetrievedPage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.Dispatchers
@@ -81,6 +95,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var modelDispatcher: LocalModelDispatcher
     private lateinit var visionAnalyzer: LocalVisionAnalyzer
     private var pendingVisionContext: String? = null
+    private lateinit var webSearchSwitch: Switch
+    private val deepWebSearchEngine by lazy { DeepWebSearchEngine() }
+    @Volatile private var activeWebSearch = false
 
     private val imagePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) analyzeImage(uri)
@@ -146,6 +163,30 @@ class MainActivity : ComponentActivity() {
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             letterSpacing = 0.06f
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        webSearchSwitch = Switch(this).apply {
+            text = "Поиск в интернете"
+            textSize = 10f
+            setTextColor(Color.rgb(190, 205, 222))
+            contentDescription = "Разрешить поиск в интернете"
+            isChecked = getSharedPreferences("pocketmind_privacy", MODE_PRIVATE)
+                .getBoolean("web_search_enabled", false)
+            setOnCheckedChangeListener { _, enabled ->
+                getSharedPreferences("pocketmind_privacy", MODE_PRIVATE).edit()
+                    .putBoolean("web_search_enabled", enabled).apply()
+                if (!enabled && activeWebSearch) generationJob?.cancel()
+                toast(if (enabled) "Веб-поиск разрешён. Запросы отправляются открытым поисковым сайтам." else "Веб-поиск выключен. JARVIS работает локально.")
+            }
+        }
+        topBar.addView(webSearchSwitch)
+        topBar.addView(actionButton("PERF", compact = true).apply {
+            setOnClickListener { startActivity(Intent(this@MainActivity, PerformanceSettingsActivity::class.java)) }
+        })
+        topBar.addView(actionButton("ДОК", compact = true).apply {
+            setOnClickListener { startActivity(Intent(this@MainActivity, DocumentImportActivity::class.java)) }
+        })
+        topBar.addView(actionButton("ЗАДАЧИ", compact = true).apply {
+            setOnClickListener { startActivity(Intent(this@MainActivity, TasksActivity::class.java)) }
+        })
         topBar.addView(actionButton("МОДЕЛИ", compact = true).apply {
             setOnClickListener { startActivity(Intent(this@MainActivity, ModelsActivity::class.java)) }
         })
@@ -237,6 +278,7 @@ class MainActivity : ComponentActivity() {
         setContentView(root)
         ViewCompat.requestApplyInsets(root)
         refreshSelfAwareness()
+        handleIncomingDocument(intent)
     }
 
     override fun onResume() {
@@ -284,6 +326,14 @@ class MainActivity : ComponentActivity() {
         diagnosticsView.text = SelfAwareness(ToolRegistry()).assess(runtime, lastToolReply).describe()
     }
 
+    private fun handleIncomingDocument(source: Intent?) {
+        val documentText = source?.getStringExtra(DocumentImportActivity.EXTRA_DOCUMENT_TEXT) ?: return
+        val documentName = source.getStringExtra(DocumentImportActivity.EXTRA_DOCUMENT_NAME) ?: "документ"
+        source.removeExtra(DocumentImportActivity.EXTRA_DOCUMENT_TEXT)
+        source.removeExtra(DocumentImportActivity.EXTRA_DOCUMENT_NAME)
+        promptInput.setText(DocumentTextProcessor.summaryPrompt(documentName, documentText))
+        promptInput.post { sendMessage() }
+    }
     private fun sendMessage() {
         if (generationJob?.isActive == true) {
             toast("Дождитесь ответа или остановите генерацию.")
@@ -296,6 +346,23 @@ class MainActivity : ComponentActivity() {
         promptInput.text.clear()
         memory.append("user", userText)
         appendTranscript("Вы: $userText\n")
+        val taskDrafts = TaskCaptureParser.parse(userText)
+        if (taskDrafts != null) {
+            lifecycleScope.launch {
+                runCatching {
+                    val dao = TaskDatabase.getInstance(this@MainActivity).taskDao()
+                    taskDrafts.forEach { draft ->
+                        val id = dao.insert(draft.toEntity())
+                        TaskReminderScheduler.schedule(this@MainActivity, id, draft.title, draft.dueAtMillis)
+                    }
+                }.onSuccess {
+                    appendTranscript("JARVIS: Сохранил " + taskDrafts.size + " задач локально. Напоминания запланированы, если указано время.")
+                }.onFailure { error ->
+                    appendTranscript("JARVIS: Не удалось сохранить задачи: " + (error.message ?: "ошибка базы данных"))
+                }
+            }
+            return
+        }
         val proposedPlan = VoiceCommandParser.parsePlan(userText)
         if (proposedPlan != null && proposedPlan.size > 1) {
             val result = TaskPlanner(ToolRegistry()).createPlan(userText, proposedPlan)
@@ -310,6 +377,15 @@ class MainActivity : ComponentActivity() {
         val toolCall = VoiceCommandParser.parse(userText)
         if (toolCall != null) {
             handleToolCommand(toolCall)
+            return
+        }
+        val intent = IntentRouter.route(userText, isWebSearchEnabled())
+        if (intent is AssistantIntent.DeviceAction) {
+            appendTranscript("JARVIS: Команда относится к управлению телефоном, но соответствующий локальный исполнитель пока не поддерживает её.\n\n")
+            return
+        }
+        if (intent is AssistantIntent.LocalChat && IntentRouter.route(userText, true) is AssistantIntent.WebSearch) {
+            appendTranscript("JARVIS: Для свежей информации нужен интернет-поиск. Включите переключатель «Поиск в интернете», если хотите разрешить поиск. Сейчас запрос не отправлялся в сеть.\n\n")
             return
         }
         val rememberedFact = RememberCommandParser.parse(userText)
@@ -332,7 +408,7 @@ class MainActivity : ComponentActivity() {
             stopGenerationButton.isEnabled = true
             stopGenerationButton.text = "■"
             val answer = StringBuilder()
-            var generationStatus = "Обработка запроса... (0 ток/с)"
+            var generationStatus = "Думаю..."
             try {
                 val queryEmbedding = if (memory.hasSemanticMemories()) {
                     tryEmbed(userText, "query: ")
@@ -341,7 +417,21 @@ class MainActivity : ComponentActivity() {
                     memory.recallSemantic(userText, queryEmbedding)
                 } else memory.recall(userText)
                 val cognitiveTurn = cognitiveEngine.prepareTurn(memory.recent().dropLast(1), userText, recalledMemories)
-                val dispatch = modelDispatcher.prepare(userText, cognitiveTurn.prompt, visionContext)
+                val searchResult = if (intent is AssistantIntent.WebSearch) {
+                    activeWebSearch = true
+                    appendTranscript("[Поиск: ищу открытые источники и читаю найденные страницы…]\n")
+                    deepWebSearchEngine.search(userText) { isWebSearchEnabled() }
+                } else null
+                val promptForModel = searchResult?.let {
+                    val contextBudget = AdaptiveModelSelector.runtimeFor(DeviceCapabilityProfiler.profile(this@MainActivity)).contextTokens
+                    val excerptBudget = when {
+                        contextBudget <= 1024 -> 600
+                        contextBudget <= 2048 -> 1000
+                        else -> 1800
+                    }
+                    deepWebSearchEngine.buildSynthesisPrompt(userText, it.pages, excerptBudget)
+                } ?: cognitiveTurn.prompt
+                val dispatch = modelDispatcher.prepare(userText, promptForModel, if (searchResult == null) visionContext else null)
                 if (!dispatch.supported) {
                     appendTranscript("JARVIS: ${dispatch.note}\n\n")
                     return@launch
@@ -351,7 +441,7 @@ class MainActivity : ComponentActivity() {
                 val sentenceChunker = SentenceChunker()
                 appendTranscript("JARVIS: ")
                 activeBubble?.text = generationStatus
-                withTimeout(60_000L) {
+                withTimeout(45_000L) {
                     modelDispatcher.generate(dispatch, 256).collect { event ->
                         when (event) {
                             is GenerationEvent.Status -> {
@@ -371,6 +461,7 @@ class MainActivity : ComponentActivity() {
                     "Модель завершила генерацию, не вернув ни одного токена. Проверьте GGUF и журнал PocketMindLLM."
                 }
                 sentenceChunker.finish().takeIf { it.isNotBlank() }?.let { tts.speakQueued(it) }
+                if (searchResult != null) addSourcesDisclosure(searchResult.pages)
                 val reflection = ResponseReflector().reflect(userText, answer.toString())
                 if (reflection.flags.isNotEmpty()) {
                     appendTranscript("\n[Самопроверка: " + reflection.level.name.lowercase() + "] " + reflection.guidance + "\n")
@@ -381,9 +472,9 @@ class MainActivity : ComponentActivity() {
 
             } catch (timeout: TimeoutCancellationException) {
                 activeBubble?.text = if (answer.isEmpty()) {
-                    "Ошибка: превышено время ожидания 60 секунд. Модель не выдала первый токен; проверьте размер GGUF и свободную память."
+                    "Ошибка: превышено время ожидания 45 секунд. Модель не выдала первый токен; проверьте размер GGUF и свободную память."
                 } else {
-                    answer.toString() + "\n\nОшибка: генерация превысила лимит 60 секунд."
+                    answer.toString() + "\n\nОшибка: генерация превысила лимит 45 секунд."
                 }
             } catch (cancelled: CancellationException) {
                 appendTranscript("\n[Генерация остановлена]\n\n")
@@ -393,12 +484,64 @@ class MainActivity : ComponentActivity() {
                     else answer.toString() + "\n\nОшибка: " + error.message
 
             } finally {
+                activeWebSearch = false
                 stopGenerationButton.isEnabled = true
                 stopGenerationButton.text = "➤"
                 generationJob = null
                 refreshSelfAwareness()
             }
         }
+    }
+
+    private fun isWebSearchEnabled(): Boolean = getSharedPreferences("pocketmind_privacy", MODE_PRIVATE)
+        .getBoolean("web_search_enabled", false)
+
+    private fun addSourcesDisclosure(pages: List<RetrievedPage>) {
+        if (pages.isEmpty()) return
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(4), dp(10), dp(8))
+        }
+        val details = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        val sourceNoun = when {
+            pages.size % 100 in 11..14 -> "сайтов"
+            pages.size % 10 == 1 -> "сайт"
+            pages.size % 10 in 2..4 -> "сайта"
+            else -> "сайтов"
+        }
+        val header = actionButton("Найденные источники (${pages.size} $sourceNoun)", compact = true).apply {
+            gravity = Gravity.START
+            setOnClickListener {
+                details.visibility = if (details.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            }
+        }
+        container.addView(header)
+        pages.forEachIndexed { index, page ->
+            val link = TextView(this).apply {
+                text = "${index + 1}. ${page.title}"
+                textSize = 13f
+                setTextColor(Color.rgb(115, 184, 238))
+                setPadding(dp(8), dp(7), dp(8), dp(7))
+                setOnClickListener {
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page.url))) }
+                        .onFailure { toast("Не удалось открыть источник.") }
+                }
+            }
+            details.addView(link)
+        }
+        container.addView(details)
+        val row = LinearLayout(this).apply {
+            gravity = Gravity.START
+            setPadding(0, 0, 0, dp(8))
+            addView(container, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        transcript.addView(row)
+        activeBubble = null
     }
 
     private suspend fun tryEmbed(text: String, prefix: String): FloatArray? = try {
@@ -594,7 +737,7 @@ class MainActivity : ComponentActivity() {
         when {
             text.startsWith("Вы: ") -> addMessageBubble(text.removePrefix("Вы: ").trimEnd(), user = true)
             text.startsWith("JARVIS: ") -> addMessageBubble(text.removePrefix("JARVIS: ").trimEnd(), user = false)
-            text.startsWith("[Vision:") || text.startsWith("[Диспетчер:") ||
+            text.startsWith("[Vision:") || text.startsWith("[Диспетчер:") || text.startsWith("[Поиск:") ||
                 text.startsWith("[Самопроверка:") || text.startsWith("\n[Самопроверка:") ->
                 addSystemChip(text.trim())
             else -> {
@@ -690,6 +833,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        handleIncomingDocument(intent)
         if (intent.action == Intent.ACTION_ASSIST || intent.action == Intent.ACTION_VOICE_COMMAND) promptInput.requestFocus()
     }
 
