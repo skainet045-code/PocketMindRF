@@ -25,6 +25,8 @@ import androidx.work.workDataOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.pocketmind.jarvis.llm.AdaptiveModelSelector
+import com.pocketmind.jarvis.llm.DeviceCapabilityProfiler
 import com.pocketmind.jarvis.llm.LocalModelCatalog
 import com.pocketmind.jarvis.llm.LocalModelDispatcher
 import com.pocketmind.jarvis.memory.MemoryStore
