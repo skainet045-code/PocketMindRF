@@ -37,8 +37,8 @@ object IntentRouter {
             return AssistantIntent.DeviceAction(query)
         }
         val normalized = query.lowercase()
-        val needsWeb = explicitWebPhrases.any(normalized::contains) ||
-            freshInformationTerms.any(normalized::contains)
+        val needsWeb = explicitWebPhrases.any { normalized.contains(it) } ||
+            freshInformationTerms.any { normalized.contains(it) }
         return if (needsWeb && webSearchEnabled) AssistantIntent.WebSearch(query)
         else AssistantIntent.LocalChat(query)
     }
