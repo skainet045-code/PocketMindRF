@@ -14,6 +14,11 @@ class AssistantTts(context: Context) : TextToSpeech.OnInitListener {
     fun speak(text: String) {
         if (ready && text.isNotBlank()) engine?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "pocketmind-response")
     }
+
+    /** Queues a completed sentence while the LLM is still generating later sentences. */
+    fun speakQueued(sentence: String) {
+        if (ready && sentence.isNotBlank()) engine?.speak(sentence, TextToSpeech.QUEUE_ADD, null, "pocketmind-${System.nanoTime()}")
+    }
     fun shutdown() {
         engine?.stop()
         engine?.shutdown()
