@@ -139,7 +139,7 @@ class DeepWebSearchEngine(
             ddgHtml?.let { addAll(SearchResultParser.parseDuckDuckGo(it)) }
             wikiJson?.let { addAll(SearchResultParser.parseWikipedia(it)) }
             commonsJson?.let { addAll(SearchResultParser.parseCommonsImages(it)) }
-        }.distinctBy { runCatching { URI(it.url).host?.lowercase() }.getOrNull() ?: it.url }
+        }.distinctBy { source -> if (source.provider == SearchProvider.WIKIMEDIA_COMMONS) source.url else runCatching { URI(source.url).host?.lowercase() }.getOrNull() ?: source.url }
             .sortedByDescending { relevance(safeQuery, it) }
             .take(MAX_SOURCES)
         if (candidates.isEmpty()) {
