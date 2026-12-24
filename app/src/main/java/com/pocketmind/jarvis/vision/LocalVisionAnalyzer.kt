@@ -75,7 +75,7 @@ class LocalVisionAnalyzer(context: Context) {
             tess.setImage(bitmap)
             tess.getUTF8Text().orEmpty()
         } finally {
-            tess.end()
+            tess.recycle()
             bitmap.recycle()
         }
     }
