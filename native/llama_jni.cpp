@@ -103,7 +103,8 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeLoadModel(
         release_model();
         return fail(env, "Could not create sampler.");
     }
-    llama_sampler_chain_add(g_sampler, llama_sampler_init_penalties(64, 1.1f, 0.0f, 0.0f));
+    llama_sampler_chain_add(g_sampler, llama_sampler_init_penalties(
+            llama_vocab_n_tokens(llama_model_get_vocab(g_model)), 64, 1.1f, 0.0f, 0.0f));
     llama_sampler_chain_add(g_sampler, llama_sampler_init_temp(0.7f));
     llama_sampler_chain_add(g_sampler, llama_sampler_init_dist(0));
     __android_log_print(ANDROID_LOG_INFO, TAG, "Model loaded: mmap, ctx=%u, threads=%d",
