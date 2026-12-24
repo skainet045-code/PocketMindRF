@@ -1,6 +1,10 @@
 package com.pocketmind.jarvis.agent
 
-enum class ConfidenceLevel { HIGH, MODERATE, LOW }
+/**
+ * Confidence here describes detected warning signals, not factual correctness.
+ * A clean deterministic check cannot establish that a generated answer is true.
+ */
+enum class ConfidenceLevel { UNASSESSED, MODERATE, LOW }
 
 enum class ReflectionFlag {
     EMPTY_RESPONSE,
@@ -48,7 +52,7 @@ class ResponseReflector {
         val level = when {
             critical -> ConfidenceLevel.LOW
             flags.isNotEmpty() -> ConfidenceLevel.MODERATE
-            else -> ConfidenceLevel.HIGH
+            else -> ConfidenceLevel.UNASSESSED
         }
         val guidance = when {
             ReflectionFlag.EMPTY_RESPONSE in flags -> "Ответ пустой: повтори запрос или сообщи об ошибке."
@@ -56,7 +60,7 @@ class ResponseReflector {
             ReflectionFlag.POSSIBLE_MEMORY_CONFLICT in flags -> "В памяти есть возможное противоречие: уточни актуальные данные."
             ReflectionFlag.TIME_SENSITIVE_WITHOUT_SOURCES in flags -> "Информация может устареть: нужны свежие источники."
             ReflectionFlag.EXPLICIT_UNCERTAINTY in flags -> "Неопределённость обозначена; при необходимости задай уточняющий вопрос."
-            else -> "Явных сигналов риска не обнаружено; это не гарантирует истинность ответа."
+            else -> "Явных сигналов риска не обнаружено; достоверность ответа не оценивалась."
         }
         return ResponseReflection(level, flags, guidance)
     }
