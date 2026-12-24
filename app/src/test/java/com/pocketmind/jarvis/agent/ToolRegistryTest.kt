@@ -39,6 +39,12 @@ class ToolRegistryTest {
     }
 
     @Test
+    fun requiresConfirmationForTorchOn() {
+        assertEquals(true, registry.find("torch_on")?.requiresConfirmation)
+        assertEquals(false, registry.find("torch_off")?.requiresConfirmation)
+    }
+
+    @Test
     fun requiresConfirmationForMute() {
         val mute = registry.find("volume_mute")
         assertEquals(true, mute?.requiresConfirmation)

@@ -1,6 +1,7 @@
 package com.pocketmind.jarvis
 
 import android.Manifest
+import android.app.AlertDialog
 import androidx.activity.ComponentActivity
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -15,7 +16,11 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.pocketmind.jarvis.agent.AgentCore
 import com.pocketmind.jarvis.agent.AgentPlanner
+import com.pocketmind.jarvis.agent.AgentReply
+import com.pocketmind.jarvis.agent.ToolCall
+import com.pocketmind.jarvis.agent.VoiceCommandParser
 import com.pocketmind.jarvis.agent.ResponseReflector
 import com.pocketmind.jarvis.agent.Readiness
 import com.pocketmind.jarvis.agent.RuntimeReadiness
@@ -40,6 +45,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var diagnosticsView: TextView
     private lateinit var promptInput: EditText
     private lateinit var memory: MemoryStore
+    private lateinit var agentCore: AgentCore
+    private var pendingToolCall: ToolCall? = null
+    private var pendingToolConfirmed = false
+    private var lastToolReply: AgentReply? = null
     private lateinit var tts: AssistantTts
     private lateinit var speech: VoskSpeechController
     private lateinit var microphoneButton: Button
@@ -52,6 +61,16 @@ class MainActivity : ComponentActivity() {
         if (granted) startRecognition() else toast("Для распознавания нужна запись с микрофона.")
     }
 
+    private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val call = pendingToolCall
+        val confirmed = pendingToolConfirmed
+        pendingToolCall = null
+        pendingToolConfirmed = false
+        if (call == null) return@registerForActivityResult
+        if (granted) executeToolCall(call, confirmed)
+        else appendTranscript("JARVIS: Действие не выполнено: разрешение CAMERA не предоставлено.\n\n")
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         memory = MemoryStore(this)
@@ -61,6 +80,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         speech = VoskSpeechController(this)
+        agentCore = AgentCore(ToolRegistry(), AndroidToolExecutor(this))
 
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 32, 20, 20) }
         root.addView(TextView(this).apply { text = "PocketMind JARVIS · локальный режим"; textSize = 21f })
@@ -121,7 +141,7 @@ class MainActivity : ComponentActivity() {
             speechOutput = if (tts.isReady) Readiness.READY else Readiness.UNAVAILABLE,
             cameraOcr = Readiness.UNAVAILABLE
         )
-        diagnosticsView.text = SelfAwareness(ToolRegistry()).assess(runtime).describe()
+        diagnosticsView.text = SelfAwareness(ToolRegistry()).assess(runtime, lastToolReply).describe()
     }
 
     private fun sendMessage() {
@@ -134,6 +154,11 @@ class MainActivity : ComponentActivity() {
         promptInput.text.clear()
         memory.append("user", userText)
         appendTranscript("Вы: $userText\n")
+        val toolCall = VoiceCommandParser.parse(userText)
+        if (toolCall != null) {
+            handleToolCommand(toolCall)
+            return
+        }
         val rememberedFact = RememberCommandParser.parse(userText)
         if (rememberedFact != null) {
             memory.remember("user_fact", rememberedFact)
@@ -178,6 +203,52 @@ class MainActivity : ComponentActivity() {
                 generationJob = null
                 refreshSelfAwareness()
             }
+        }
+    }
+
+    private fun handleToolCommand(call: ToolCall) {
+        val inspection = agentCore.inspect(call)
+        if (!inspection.accepted) {
+            appendTranscript("JARVIS: Команда отклонена — \${inspection.message}\n\n")
+            return
+        }
+        if (inspection.confirmationRequired) {
+            AlertDialog.Builder(this)
+                .setTitle("Подтверждение действия")
+                .setMessage(inspection.message)
+                .setPositiveButton("Подтвердить") { _, _ -> requestCameraPermissionOrExecute(call, confirmed = true) }
+                .setNegativeButton("Отмена") { _, _ -> appendTranscript("JARVIS: Действие отменено.\n\n") }
+                .show()
+        } else {
+            requestCameraPermissionOrExecute(call, confirmed = false)
+        }
+    }
+
+    private fun requestCameraPermissionOrExecute(call: ToolCall, confirmed: Boolean) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            executeToolCall(call, confirmed)
+        } else {
+            pendingToolCall = call
+            pendingToolConfirmed = confirmed
+            cameraPermission.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun executeToolCall(call: ToolCall, confirmed: Boolean) {
+        lifecycleScope.launch {
+            val reply = withContext(Dispatchers.IO) {
+                agentCore.executeFromUserAction(call, userConfirmed = confirmed)
+            }
+            lastToolReply = reply
+            val line = if (reply.accepted) {
+                "JARVIS: \${reply.message}"
+            } else {
+                "JARVIS: Не выполнено — \${reply.message}"
+            }
+            appendTranscript("$line\n\n")
+            memory.append("assistant", line)
+            memory.learnFromResult("android_tool_\${call.name}", reply.message, reply.accepted)
+            refreshSelfAwareness()
         }
     }
 
