@@ -10,7 +10,7 @@ PocketMind's `all` profile uses one resident GGUF model at a time. The JNI bridg
 - Memory: uses the existing on-device MemoryStore context and an instruction that prohibits inventing remembered facts.
 - Vision: explicitly gated as unavailable. The current JNI interface accepts text prompts only; image understanding requires a separate multimodal model/runtime and image preprocessing path. The app must not claim that an image was analyzed.
 
-Optional specialist GGUF files can be imported through the existing Models screen. They remain in the app-private `files/models` directory and are selected on demand by filename. They are never bundled into the APK and no inference request is sent to a remote service.
+Optional specialist GGUF files can be imported through the Models screen. Import writes to a temporary file and renames it only after a non-empty copy succeeds; duplicate names receive a numeric suffix rather than overwriting an installed model. The inventory shows file size, filename-derived role, and the selected primary model. The primary model can be changed without affecting specialist routing. Qwen removal clears the primary selection only when Qwen itself was selected. Files remain in the app-private `files/models` directory. They are never bundled into the APK and no inference request is sent to a remote service. The app does not validate third-party model licenses; users must review the exact upstream license before importing or distributing weights.
 
 ## Limits and next work
 
