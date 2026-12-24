@@ -33,16 +33,23 @@ class VoskSpeechController(context: Context) {
         val loadedModel = Model(modelDir.absolutePath)
         val loadedRecognizer = Recognizer(loadedModel, 16000.0f)
         val service = SpeechService(loadedRecognizer, 16000.0f)
-        model = loadedModel
-        recognizer = loadedRecognizer
-        speechService = service
-        service.startListening(object : RecognitionListener {
+        try {
+            service.startListening(object : RecognitionListener {
             override fun onPartialResult(hypothesis: String) { parseText(hypothesis)?.let { onText(it, true) } }
             override fun onResult(hypothesis: String) { parseText(hypothesis)?.let { onText(it, false) } }
             override fun onFinalResult(hypothesis: String) { parseText(hypothesis)?.let { onText(it, false) } }
             override fun onError(exception: Exception) { onError(exception.message ?: "Ошибка распознавания Vosk.") }
             override fun onTimeout() = Unit
-        })
+            })
+            model = loadedModel
+            recognizer = loadedRecognizer
+            speechService = service
+        } catch (error: Exception) {
+            service.shutdown()
+            loadedRecognizer.close()
+            loadedModel.close()
+            throw error
+        }
     }
 
     fun stop() {
