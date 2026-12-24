@@ -24,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.pocketmind.jarvis.llm.LocalModelCatalog
+import com.pocketmind.jarvis.llm.LocalModelDispatcher
 import java.io.File
 
 class ModelsActivity : ComponentActivity() {
