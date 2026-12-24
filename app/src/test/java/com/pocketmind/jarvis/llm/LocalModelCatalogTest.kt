@@ -43,6 +43,12 @@ class LocalModelCatalogTest {
         assertTrue(choice.explanation.contains("мультимодального"))
     }
 
+    @Test fun embeddingEncoderIsNotOfferedAsAChatModel() {
+        val chat = model("qwen-instruct.gguf")
+        val embedding = model(LocalModelDispatcher.EMBEDDING_MODEL_FILE)
+        assertEquals(listOf(chat), LocalModelCatalog.installed(listOf(embedding, chat)))
+    }
+
     @Test fun installedModelsAreFilteredAndSorted() {
         val z = model("z.gguf")
         val a = model("a.GGUF")
