@@ -358,7 +358,6 @@ class ModelsActivity : ComponentActivity() {
                     )
                     .build()
                 enqueue(RecommendedModelsInstallWorker.UNIQUE_WORK, request)
-                observe(RecommendedModelsInstallWorker.UNIQUE_WORK, qwenProgress)
             }
         })
         layout.addView(Button(this).apply {
