@@ -47,6 +47,14 @@ class ChatTemplateResolverTest {
         assertTrue(wrapped.endsWith("<|im_start|>assistant\n"))
     }
 
+    @Test fun existingSystemInstructionIsPreservedAlongsideRussianDefault() {
+        val prompt = "<|im_start|>system\nKeep the user's context.<|im_end|>\n" +
+            "<|im_start|>user\nПривет<|im_end|>\n<|im_start|>assistant\n"
+        val wrapped = ChatTemplateResolver.ensureChatMl(prompt)
+        assertTrue(wrapped.contains("Ты — Джарвис, полезный ИИ-помощник. Отвечай кратко и по-русски."))
+        assertTrue(wrapped.contains("Keep the user's context."))
+    }
+
     @Test fun wrapsPlainRagPromptAsUserTurn() {
         val wrapped = ChatTemplateResolver.ensureChatMl("Question with retrieved web excerpts")
         assertTrue(wrapped.startsWith("<|im_start|>user\n"))
