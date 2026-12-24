@@ -199,7 +199,7 @@ class MainActivity : ComponentActivity() {
                 microphoneButton.text = "Остановить"
                 refreshSelfAwareness()
                 toast("Vosk слушает. Нажмите «Остановить», чтобы завершить запись.")
-            }.onFailure { toast(it.message ?: "Не удалось запустить Vosk.") }
+            }.onFailure { toast(it.message ?: "Не удалось запустить Vosk."); refreshSelfAwareness() }
         }
     }
 
