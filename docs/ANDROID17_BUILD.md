@@ -1,10 +1,8 @@
 # Android 17 and Galaxy A15 build notes
 
-## Stable SDK decision
+## Stable SDK and toolchain decision
 
-The GitHub Actions SDK repository available to this workflow did not expose the Android 17 API 37 preview package. To keep CI reproducible, the app compiles and targets stable API 36. This is compatible with Android 17 devices, but it does not opt into API-37-only target behavior changes. Move compileSdk/targetSdk to 37 once the stable Android 17 SDK package is available in the runner's SDK repository.
-
-The toolchain uses AGP 8.8.2, Kotlin 2.2.20 and Gradle 8.10.2. AGP 8.8 requires Gradle 8.10.2; Kotlin 2.2.20 supports this Gradle/AGP combination.
+This app is intended to run on Android 17, but the CI SDK repository did not expose API 37. The official Android compatibility table also requires AGP 9.1.1 / Gradle 9.3.1 for API 37 and AGP 8.9.1 / Gradle 8.11.1 for API 36. Those combinations conflict with the requested Gradle 8.10.2. This branch therefore uses stable compileSdk/targetSdk 35, AGP 8.8.2, Kotlin 2.2.20 and Gradle 8.10.2. It runs on Android 17 using platform compatibility behavior; it does not opt into API 36/37 target changes.
 
 ## Native configuration
 
