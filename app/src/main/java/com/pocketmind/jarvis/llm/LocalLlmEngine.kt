@@ -13,9 +13,12 @@ object LocalLlmEngine {
         modelFile: File,
         contextSize: Int = 1024,
         threads: Int = 4,
-        embeddingMode: Boolean = false
+        embeddingMode: Boolean = false,
+        batchThreads: Int = threads,
+        batchTokens: Int = 256,
+        ubatchTokens: Int = 256
     ) {
-        LlamaBridge.loadModel(modelFile, contextSize, threads, embeddingMode)
+        LlamaBridge.loadModel(modelFile, contextSize, threads, embeddingMode, batchThreads, batchTokens, ubatchTokens)
         loadedModelName = if (embeddingMode) "" else modelFile.name
     }
 
