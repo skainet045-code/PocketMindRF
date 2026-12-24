@@ -204,16 +204,32 @@ class MainActivity : ComponentActivity() {
         }
         val rememberedFact = RememberCommandParser.parse(userText)
         if (rememberedFact != null) {
-            memory.remember("user_fact", rememberedFact)
-            val confirmation = "Хорошо, сохранил это в локальной памяти."
-            memory.append("assistant", confirmation)
-            appendTranscript("JARVIS: $confirmation\n\n")
+            lifecycleScope.launch {
+                val embedding = runCatching {
+                    modelDispatcher.embedText(rememberedFact, "passage: ")
+                }.getOrNull()
+                if (embedding != null) memory.rememberWithEmbedding("user_fact", rememberedFact, embedding)
+                else memory.remember("user_fact", rememberedFact)
+                val confirmation = if (embedding != null) {
+                    "Сохранил факт в локальной памяти с семантическим индексом."
+                } else {
+                    "Сохранил факт в локальной памяти. Семантическая модель не установлена — доступен обычный поиск."
+                }
+                memory.append("assistant", confirmation)
+                appendTranscript("JARVIS: $confirmation\n\n")
+            }
             return
         }
         generationJob = lifecycleScope.launch {
             stopGenerationButton.isEnabled = true
             try {
-                val cognitiveTurn = cognitiveEngine.prepareTurn(memory.recent().dropLast(1), userText, memory.recall(userText))
+                val queryEmbedding = runCatching {
+                    modelDispatcher.embedText(userText, "query: ")
+                }.getOrNull()
+                val recalledMemories = if (queryEmbedding != null) {
+                    memory.recallSemantic(userText, queryEmbedding)
+                } else memory.recall(userText)
+                val cognitiveTurn = cognitiveEngine.prepareTurn(memory.recent().dropLast(1), userText, recalledMemories)
                 val dispatch = modelDispatcher.prepare(userText, cognitiveTurn.prompt, visionContext)
                 if (!dispatch.supported) {
                     appendTranscript("JARVIS: ${dispatch.note}\n\n")
