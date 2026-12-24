@@ -9,10 +9,11 @@
 - [ ] Run CI and fix any build or test failures.
 
 ## Phase 2 — agent orchestration
-- [ ] Typed tool-call schema and validation.
-- [ ] Planner with explicit approval gates.
+- [x] Typed tool-call schema and validation.
+- [x] Planner/tool inspection with explicit approval gate and Android UI confirmation for mute.
 - [ ] Result verification and experience logging.
 - [ ] Android runtime permission flow and lifecycle tests.
+- [ ] Add focused tests for confirmation lifecycle and UI integration.
 
 ## Phase 3 — local intelligence
 - [ ] Integrate a pinned llama.cpp Android binding.
