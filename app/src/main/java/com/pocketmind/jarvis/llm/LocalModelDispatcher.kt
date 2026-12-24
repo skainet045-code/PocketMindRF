@@ -48,15 +48,17 @@ class LocalModelDispatcher(context: Context) {
         val prompt = specialize(basePrompt, if (task == ModelTask.VISION) ModelTask.GENERAL else task) +
             if (hasVisionContext) "\n\n" + visionContext +
                 "\n\nОтветь на вопрос пользователя, опираясь только на эти результаты локального анализа." else ""
-        val selectionNote = adaptive.explanation
+        val selectionNote = if (manualSelection) {
+            "${choice.explanation} ${adaptive.explanation}"
+        } else adaptive.explanation
         val note = if (hasVisionContext) {
-            "Изображение обработано локально: метки объектов и ML Kit OCR латиницы; при установленной rus.traineddata также выполняется Tesseract OCR кириллицы; " + choice.explanation
-        } else choice.explanation
+            "Изображение обработано локально: метки объектов, OCR и описание переданы как текстовый контекст. $selectionNote"
+        } else selectionNote
         return ModelDispatch(
             task = task,
             modelFile = selectedFile,
             prompt = prompt,
-            note = listOf(note, selectionNote).distinct().joinToString(" "),
+            note = note,
             supported = supported,
             runtimeProfile = adaptive.runtimeProfile
         )
