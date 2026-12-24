@@ -26,12 +26,24 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run core Python unit tests
+        run: PYTHONPATH=core/python python -m unittest discover -s core/python -p "test_*.py" -v
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
       - name: Install stable Android SDK and pinned native toolchain
         run: |
           sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "cmake;3.31.6" "ndk;27.2.12479018"
+      - name: Cache llama.cpp FetchContent sources
+        uses: actions/cache@v4
+        with:
+          path: .fetchcontent
+          key: llama-fetchcontent-${{ runner.os }}-${{ hashFiles('native/CMakeLists.txt') }}
+          restore-keys: |
+            llama-fetchcontent-${{ runner.os }}-
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
