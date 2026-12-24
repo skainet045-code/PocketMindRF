@@ -67,6 +67,9 @@ class ModelsActivity : ComponentActivity() {
         observe(VoskModelDownloadWorker.UNIQUE_WORK, voskProgress)
     }
 
+    private fun networkConstraints() =
+        Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+
     private fun enqueue(name: String, request: OneTimeWorkRequest) {
         workManager.enqueueUniqueWork(name, ExistingWorkPolicy.KEEP, request)
         status.text = "Загрузка поставлена в очередь."
