@@ -28,5 +28,6 @@ data class AgentReply(
     val accepted: Boolean,
     val message: String,
     val confirmationRequired: Boolean = false,
-    val toolCallId: String? = null
+    val toolCallId: String? = null,
+    val data: Map<String, String> = emptyMap()
 )
