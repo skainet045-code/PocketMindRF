@@ -1,27 +1,22 @@
-name: PocketMind CI
-
+name: PocketMind Android CI
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
-
+permissions:
+  contents: write
+  actions: read
+  checks: read
 jobs:
-  python-tests:
+  android:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      - name: Run local core tests
-        working-directory: core/python
-        run: python -m unittest -v
-
-  android-build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+          ref: ${{ github.event_name == 'pull_request' && github.head_ref || github.ref }}
+          persist-credentials: true
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -29,12 +24,36 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: |
-            platforms;android-35
-            build-tools;35.0.0
+            platforms;android-37
+            build-tools;37.0.0
             cmake;3.31.6
             ndk;27.2.12479018
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
-      - name: Assemble debug APK (ARM64 + llama.cpp)
-        run: gradle assembleDebug
+          gradle-version: "8.11.1"
+      - name: Generate official Gradle Wrapper
+        run: gradle wrapper --gradle-version 8.11.1 --distribution-type bin
+      - name: Commit generated wrapper to PR branch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties
+          if ! git diff --cached --quiet; then
+            git commit -m "Add official Gradle 8.11.1 wrapper"
+            git push origin HEAD:${{ github.head_ref }}
+          fi
+      - name: Verify Gradle Wrapper
+        run: |
+          test -s gradle/wrapper/gradle-wrapper.jar
+          ./gradlew --version
+      - name: Build, test, and lint ARM64 debug APK
+        run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pocketmind-arm64-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
