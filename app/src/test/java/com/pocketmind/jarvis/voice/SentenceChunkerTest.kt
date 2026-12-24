@@ -7,7 +7,7 @@ class SentenceChunkerTest {
     @Test fun emitsCompleteSentencesAcrossTokenBoundaries() {
         val chunker = SentenceChunker()
         assertEquals(emptyList<String>(), chunker.append("Привет"))
-        assertEquals(listOf("мир!"), chunker.append(" мир! Следующее"))
+        assertEquals(listOf("Привет мир!"), chunker.append(" мир! Следующее"))
         assertEquals("Следующее предложение.", chunker.append(" предложение.").single())
         assertEquals("", chunker.finish())
     }
