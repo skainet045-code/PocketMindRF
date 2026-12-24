@@ -13,7 +13,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.Dns
-import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -34,22 +34,24 @@ class OkHttpSearchTransport(
         .readTimeout(5, TimeUnit.SECONDS)
         .followRedirects(false)
         .followSslRedirects(false)
-        .dns(Dns { hostname ->
-            val addresses = runCatching { InetAddress.getAllByName(hostname).toList() }
-                .getOrElse { throw UnknownHostException("Не удалось разрешить адрес сайта.") }
-            if (addresses.isEmpty() || addresses.any { it.isAnyLocalAddress || it.isLoopbackAddress || it.isLinkLocalAddress || it.isSiteLocalAddress || it.isMulticastAddress }) {
-                throw UnknownHostException("Запрещён локальный или закрытый IP-адрес.")
+        .dns(object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> {
+                val addresses = runCatching { InetAddress.getAllByName(hostname).toList() }
+                    .getOrElse { throw UnknownHostException("Не удалось разрешить адрес сайта.") }
+                if (addresses.isEmpty() || addresses.any { it.isAnyLocalAddress || it.isLoopbackAddress || it.isLinkLocalAddress || it.isSiteLocalAddress || it.isMulticastAddress }) {
+                    throw UnknownHostException("Запрещён локальный или закрытый IP-адрес.")
+                }
+                return addresses
             }
-            addresses
         })
         .build()
 ) : SearchHttpTransport {
     override suspend fun get(url: String): String = withContext(Dispatchers.IO) {
         var current = url
         repeat(MAX_REDIRECTS + 1) { redirect ->
-            val parsed = runCatching { HttpUrl.get(current) }.getOrElse { throw IOException("Некорректный URL источника.") }
+            val parsed = runCatching { current.toHttpUrl() }.getOrElse { throw IOException("Некорректный URL источника.") }
             if (parsed.scheme != "https") throw IOException("Для веб-поиска разрешён только HTTPS.")
-            validatePublicHost(parsed.host())
+            validatePublicHost(parsed.host)
             val request = Request.Builder()
                 .url(parsed)
                 .header("User-Agent", MOBILE_USER_AGENT)
