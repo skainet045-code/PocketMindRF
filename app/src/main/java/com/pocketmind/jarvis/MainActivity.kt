@@ -181,6 +181,8 @@ class MainActivity : ComponentActivity() {
         }
         val userText = promptInput.text.toString().trim()
         if (userText.isEmpty()) return
+        val visionContext = pendingVisionContext
+        pendingVisionContext = null
         promptInput.text.clear()
         memory.append("user", userText)
         appendTranscript("Вы: $userText\n")
@@ -208,8 +210,6 @@ class MainActivity : ComponentActivity() {
             appendTranscript("JARVIS: $confirmation\n\n")
             return
         }
-        val visionContext = pendingVisionContext
-        pendingVisionContext = null
         generationJob = lifecycleScope.launch {
             stopGenerationButton.isEnabled = true
             try {
