@@ -190,6 +190,12 @@ class MainActivity : ComponentActivity() {
                 "JNI-библиотека llama.cpp загружена; готовность конкретной модели проверяется при её загрузке"
             } else {
                 "JNI-библиотека pocketmind_llama не загрузилась; проверьте ARM64 APK и нативную библиотеку"
+            },
+            speechRecognitionDetail = if (speech.isModelAvailable) {
+                if (speech.isListening) "модель Vosk доступна; микрофон активен"
+                else "модель Vosk доступна; микрофон можно запустить кнопкой «Слушать»"
+            } else {
+                "русская модель Vosk не установлена; скачайте её на экране «Модели»"
             }
         )
         diagnosticsView.text = SelfAwareness(ToolRegistry()).assess(runtime, lastToolReply).describe()
