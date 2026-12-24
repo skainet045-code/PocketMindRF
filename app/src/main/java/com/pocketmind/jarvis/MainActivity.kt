@@ -45,6 +45,8 @@ import com.pocketmind.jarvis.agent.ToolRegistry
 import com.pocketmind.jarvis.llm.LlamaBridge
 import com.pocketmind.jarvis.llm.GenerationEvent
 import com.pocketmind.jarvis.llm.LocalModelDispatcher
+import com.pocketmind.jarvis.llm.AdaptiveModelSelector
+import com.pocketmind.jarvis.llm.DeviceCapabilityProfiler
 import com.pocketmind.jarvis.memory.MemoryStore
 import com.pocketmind.jarvis.memory.RememberCommandParser
 import com.pocketmind.jarvis.voice.SentenceChunker
@@ -379,7 +381,13 @@ class MainActivity : ComponentActivity() {
                     deepWebSearchEngine.search(userText) { isWebSearchEnabled() }
                 } else null
                 val promptForModel = searchResult?.let {
-                    deepWebSearchEngine.buildSynthesisPrompt(userText, it.pages)
+                    val contextBudget = AdaptiveModelSelector.runtimeFor(DeviceCapabilityProfiler.profile(this@MainActivity)).contextTokens
+                    val excerptBudget = when {
+                        contextBudget <= 1024 -> 600
+                        contextBudget <= 2048 -> 1000
+                        else -> 1800
+                    }
+                    deepWebSearchEngine.buildSynthesisPrompt(userText, it.pages, excerptBudget)
                 } ?: cognitiveTurn.prompt
                 val dispatch = modelDispatcher.prepare(userText, promptForModel, if (searchResult == null) visionContext else null)
                 if (!dispatch.supported) {
