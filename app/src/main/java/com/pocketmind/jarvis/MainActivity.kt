@@ -16,6 +16,7 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.HorizontalScrollView
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -151,12 +152,12 @@ class MainActivity : ComponentActivity() {
             clipToPadding = false
         }
 
-        val topBar = LinearLayout(this).apply {
+        val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(2), dp(8), dp(2), dp(12))
+            setPadding(dp(2), 0, dp(2), dp(4))
         }
-        topBar.addView(TextView(this).apply {
+        headerRow.addView(TextView(this).apply {
             text = "POCKETMIND  /  JARVIS"
             textSize = 16f
             setTextColor(Color.rgb(235, 241, 248))
@@ -177,28 +178,38 @@ class MainActivity : ComponentActivity() {
                 toast(if (enabled) "Веб-поиск разрешён. Запросы отправляются открытым поисковым сайтам." else "Веб-поиск выключен. JARVIS работает локально.")
             }
         }
-        topBar.addView(webSearchSwitch)
-        topBar.addView(actionButton("PERF", compact = true).apply {
+        headerRow.addView(webSearchSwitch)
+        root.addView(headerRow)
+
+        val actionStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), 0, dp(8), dp(6))
+        }
+        actionStrip.addView(actionButton("PERF", compact = true).apply {
             setOnClickListener { startActivity(Intent(this@MainActivity, PerformanceSettingsActivity::class.java)) }
         })
-        topBar.addView(actionButton("ДОК", compact = true).apply {
+        actionStrip.addView(actionButton("ДОК", compact = true).apply {
             setOnClickListener { startActivity(Intent(this@MainActivity, DocumentImportActivity::class.java)) }
         })
-        topBar.addView(actionButton("ЗАДАЧИ", compact = true).apply {
+        actionStrip.addView(actionButton("ЗАДАЧИ", compact = true).apply {
             setOnClickListener { startActivity(Intent(this@MainActivity, TasksActivity::class.java)) }
         })
-        topBar.addView(actionButton("МОДЕЛИ", compact = true).apply {
+        actionStrip.addView(actionButton("МОДЕЛИ", compact = true).apply {
             setOnClickListener { startActivity(Intent(this@MainActivity, ModelsActivity::class.java)) }
         })
-        topBar.addView(actionButton("СТАТУС", compact = true).apply {
+        actionStrip.addView(actionButton("СТАТУС", compact = true).apply {
             setOnClickListener {
                 diagnosticsView.visibility =
                     if (diagnosticsView.visibility == android.view.View.VISIBLE) android.view.View.GONE else android.view.View.VISIBLE
                 refreshSelfAwareness()
             }
         })
-        root.addView(topBar)
-
+        root.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            addView(actionStrip, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         diagnosticsView = TextView(this).apply {
             textSize = 11f
             setTextColor(Color.rgb(171, 185, 202))
@@ -235,24 +246,24 @@ class MainActivity : ComponentActivity() {
         promptInput = EditText(this).apply {
             hint = "Напишите сообщение…"
             minLines = 1
-            maxLines = 4
+            maxLines = 1
             textSize = 15f
             setTextColor(Color.rgb(237, 242, 248))
             setHintTextColor(Color.rgb(116, 130, 148))
-            setPadding(dp(15), dp(12), dp(15), dp(12))
+            setPadding(dp(10), dp(10), dp(10), dp(10))
             background = roundedBackground(Color.rgb(18, 22, 29), Color.rgb(43, 53, 67), 22)
-            setSingleLine(false)
+            setSingleLine(true)
         }
         composer.addView(promptInput, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         composer.addView(actionButton("📷").apply {
             contentDescription = "Выбрать фото"
             setOnClickListener { imagePicker.launch(arrayOf("image/*")) }
-        }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(6) })
+        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { leftMargin = dp(4) })
         microphoneButton = actionButton("🎙").apply {
             contentDescription = "Слушать"
             setOnClickListener { requestMicrophone() }
         }
-        composer.addView(microphoneButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(4) })
+        composer.addView(microphoneButton, LinearLayout.LayoutParams(dp(40), dp(40)).apply { leftMargin = dp(3) })
         stopGenerationButton = actionButton("➤", primary = true).apply {
             contentDescription = "Отправить"
             setOnClickListener {
@@ -265,14 +276,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        composer.addView(stopGenerationButton, LinearLayout.LayoutParams(dp(52), dp(52)).apply { leftMargin = dp(6) })
+        composer.addView(stopGenerationButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(4) })
         root.addView(composer)
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val status = insets.getInsets(WindowInsetsCompat.Type.statusBars())
             val navigation = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            view.setPadding(dp(18), status.top + dp(6), dp(18), maxOf(navigation.bottom, ime.bottom) + dp(10))
+            view.setPadding(dp(18), status.top, dp(18), maxOf(navigation.bottom, ime.bottom) + dp(10))
             insets
         }
         setContentView(root)
@@ -433,6 +444,16 @@ class MainActivity : ComponentActivity() {
                 } ?: cognitiveTurn.prompt
                 val dispatch = modelDispatcher.prepare(userText, promptForModel, if (searchResult == null) visionContext else null)
                 if (!dispatch.supported) {
+                    if (searchResult != null) {
+                        val directReply = buildString {
+                            append("Нашёл в интернете по запросу «").append(userText).append("». ")
+                            append("Локальная GGUF не установлена, поэтому показываю найденные материалы и ссылки без генерации синтеза.")
+                        }
+                        addMessageBubble(directReply, user = false)
+                        addSourcesDisclosure(searchResult.pages, expanded = true)
+                        memory.append("assistant", directReply)
+                        return@launch
+                    }
                     appendTranscript("JARVIS: ${dispatch.note}\n\n")
                     return@launch
                 }
@@ -496,7 +517,7 @@ class MainActivity : ComponentActivity() {
     private fun isWebSearchEnabled(): Boolean = getSharedPreferences("pocketmind_privacy", MODE_PRIVATE)
         .getBoolean("web_search_enabled", false)
 
-    private fun addSourcesDisclosure(pages: List<RetrievedPage>) {
+    private fun addSourcesDisclosure(pages: List<RetrievedPage>, expanded: Boolean = false) {
         if (pages.isEmpty()) return
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -504,7 +525,7 @@ class MainActivity : ComponentActivity() {
         }
         val details = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
+            visibility = if (expanded) View.VISIBLE else View.GONE
         }
         val sourceNoun = when {
             pages.size % 100 in 11..14 -> "сайтов"
@@ -520,17 +541,27 @@ class MainActivity : ComponentActivity() {
         }
         container.addView(header)
         pages.forEachIndexed { index, page ->
+            val sourceBlock = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(8), dp(7), dp(8), dp(9))
+            }
             val link = TextView(this).apply {
-                text = "${index + 1}. ${page.title}"
+                text = "${index + 1}. ${page.title}\n${page.url}"
                 textSize = 13f
                 setTextColor(Color.rgb(115, 184, 238))
-                setPadding(dp(8), dp(7), dp(8), dp(7))
                 setOnClickListener {
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page.url))) }
                         .onFailure { toast("Не удалось открыть источник.") }
                 }
             }
-            details.addView(link)
+            sourceBlock.addView(link)
+            sourceBlock.addView(TextView(this).apply {
+                text = page.excerpt.take(360)
+                textSize = 12f
+                setTextColor(Color.rgb(171, 185, 202))
+                setPadding(0, dp(4), 0, 0)
+            })
+            details.addView(sourceBlock)
         }
         container.addView(details)
         val row = LinearLayout(this).apply {

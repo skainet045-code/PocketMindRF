@@ -15,6 +15,12 @@ class IntentRouterTest {
         assertEquals(AssistantIntent.WebSearch("Сколько сегодня стоит биткоин?"), IntentRouter.route("Сколько сегодня стоит биткоин?", true))
     }
 
+    @Test fun photoAndImageQueriesRouteToWebWhenEnabled() {
+        assertEquals(AssistantIntent.WebSearch("Найди фото северного сияния"), IntentRouter.route("Найди фото северного сияния", true))
+        assertEquals(AssistantIntent.WebSearch("Покажи картинки Марса"), IntentRouter.route("Покажи картинки Марса", true))
+        assertEquals(AssistantIntent.LocalChat("Найди фото северного сияния"), IntentRouter.route("Найди фото северного сияния", false))
+    }
+
     @Test fun disabledWebSearchNeverReturnsWebIntent() {
         assertEquals(AssistantIntent.LocalChat("Погугли курс евро"), IntentRouter.route("Погугли курс евро", false))
     }

@@ -221,6 +221,7 @@ class ModelsActivity : ComponentActivity() {
         layout.addView(Button(this).apply { text = "Назад"; setOnClickListener { finish() } })
         setContentView(ScrollView(this).apply { addView(layout) })
         observe(ModelDownloadWorker.UNIQUE_WORK, qwenProgress)
+        observe(RecommendedModelsInstallWorker.UNIQUE_WORK, qwenProgress)
         observe(VoskModelDownloadWorker.UNIQUE_WORK, voskProgress)
         observe(RussianOcrModelDownloadWorker.UNIQUE_WORK, ocrProgress)
         observe(EmbeddingModelDownloadWorker.UNIQUE_WORK, embeddingProgress)
@@ -279,7 +280,7 @@ class ModelsActivity : ComponentActivity() {
         if (!::modelInventory.isInitialized) return
         modelInventory.removeAllViews()
         val folder = File(filesDir, "models")
-        val models = LocalModelCatalog.installed(folder.listFiles()?.toList().orEmpty())
+        val models = LocalModelCatalog.installedIn(folder, filesDir, cacheDir, File(cacheDir, "models"))
         val modelPreferences = getSharedPreferences("pocketmind_models", MODE_PRIVATE)
         val manualSelection = modelPreferences.getString("model_selection_mode", "auto") == "manual"
         val selected = if (manualSelection) modelPreferences.getString("selected_model_path", null)
@@ -329,6 +330,42 @@ class ModelsActivity : ComponentActivity() {
         layout.addView(TextView(this).apply {
             text = "Рекомендуемые локальные модели · Gemma 3 2B не выпускается: для 2B доступна Gemma 2, для Gemma 3 — 4B."
             textSize = 17f
+        })
+        val bundleConsent = CheckBox(this).apply {
+            text = "Я ознакомился с лицензиями всех четырёх моделей; принимаю условия Gemma и использую Qwen 3B только в разрешённых лицензией некоммерческих целях."
+        }
+        layout.addView(bundleConsent)
+        layout.addView(Button(this).apply {
+            text = "Установить весь каталог автоматически · около 7,37 ГБ · только Wi-Fi"
+            isEnabled = false
+            bundleConsent.setOnCheckedChangeListener { _, checked -> isEnabled = checked }
+            setOnClickListener {
+                if (!bundleConsent.isChecked) return@setOnClickListener
+                val prefs = getSharedPreferences("pocketmind_models", MODE_PRIVATE)
+                val acceptance = prefs.edit()
+                RecommendedModelCatalog.all.forEach { model ->
+                    acceptance.putBoolean("bundle_license_accepted_" + model.id, true)
+                    if (model.license.startsWith("Gemma")) {
+                        acceptance.putBoolean("gemma_terms_accepted_" + model.id, true)
+                    }
+                }
+                acceptance.apply()
+                val request = OneTimeWorkRequestBuilder<RecommendedModelsInstallWorker>()
+                    .setConstraints(
+                        Constraints.Builder()
+                            .setRequiredNetworkType(NetworkType.UNMETERED)
+                            .build()
+                    )
+                    .build()
+                enqueue(RecommendedModelsInstallWorker.UNIQUE_WORK, request)
+            }
+        })
+        layout.addView(Button(this).apply {
+            text = "Отменить установку всего каталога"
+            setOnClickListener {
+                workManager.cancelUniqueWork(RecommendedModelsInstallWorker.UNIQUE_WORK)
+                status.text = "Отмена установки каталога запрошена."
+            }
         })
         layout.addView(Button(this).apply {
             text = "Автоматически выбирать лучшую модель для устройства"
@@ -396,7 +433,7 @@ class ModelsActivity : ComponentActivity() {
         workManager.getWorkInfosForUniqueWorkLiveData(name).observe(this) { infos ->
             val info = infos.firstOrNull() ?: return@observe
             progress.progress = info.progress.getInt("progress", if (info.state == WorkInfo.State.SUCCEEDED) 100 else 0)
-            if (info.state == WorkInfo.State.SUCCEEDED && (name == ModelDownloadWorker.UNIQUE_WORK || name.startsWith("pocketmind-model-"))) {
+            if (info.state == WorkInfo.State.SUCCEEDED && (name == ModelDownloadWorker.UNIQUE_WORK || name == RecommendedModelsInstallWorker.UNIQUE_WORK || name.startsWith("pocketmind-model-"))) {
                 refreshModelInventory()
                 activateSelectedModel()
             }
@@ -455,7 +492,10 @@ class ModelsActivity : ComponentActivity() {
                         temporary.delete()
                     }
                     getSharedPreferences("pocketmind_models", MODE_PRIVATE)
-                        .edit().putString("selected_model_path", target.absolutePath).apply()
+                        .edit()
+                        .putString("selected_model_path", target.absolutePath)
+                        .putString("model_selection_mode", "manual")
+                        .apply()
                     target
                 }
             }.onSuccess { imported ->
@@ -473,7 +513,7 @@ class ModelsActivity : ComponentActivity() {
             preferences.getString("selected_model_path", null)?.let(::File)
         } else {
             val folder = File(filesDir, "models")
-            val installed = LocalModelCatalog.installed(folder.listFiles()?.toList().orEmpty())
+            val installed = LocalModelCatalog.installedIn(folder, filesDir, cacheDir, File(cacheDir, "models"))
             AdaptiveModelSelector.select(DeviceCapabilityProfiler.profile(this), installed).file
         } ?: return
         activateModelFile(selected)

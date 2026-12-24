@@ -120,16 +120,26 @@ class DeepWebSearchEngine(
         val encoded = URLEncoder.encode(safeQuery, StandardCharsets.UTF_8.name())
         val ddgUrl = "https://lite.duckduckgo.com/lite/?q=$encoded"
         val wikipediaUrl = "https://ru.wikipedia.org/w/api.php?action=query&list=search&srsearch=$encoded&format=json&utf8=1&srlimit=8"
+        val imageSearch = IMAGE_QUERY_TERMS.any { safeQuery.lowercase().contains(it) }
+        val imageQuery = safeQuery.replace(
+            Regex("(?i)\\b(найди|покажи|поищи|фото|фотографии|картинки|изображения|в интернете)\\b"),
+            " "
+        ).trim().ifBlank { safeQuery }
+        val commonsUrl = "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${URLEncoder.encode(imageQuery, StandardCharsets.UTF_8.name())}&gsrnamespace=6&gsrlimit=8&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=480&format=json"
 
-        val (ddgHtml, wikiJson) = coroutineScope {
+        val (ddgHtml, wikiJson, commonsJson) = coroutineScope {
             val ddg = async { runCatching { check(isEnabled()); transport.get(ddgUrl) }.getOrNull() }
             val wiki = async { runCatching { check(isEnabled()); transport.get(wikipediaUrl) }.getOrNull() }
-            ddg.await() to wiki.await()
+            val commons = if (imageSearch) async {
+                runCatching { check(isEnabled()); transport.get(commonsUrl) }.getOrNull()
+            } else null
+            Triple(ddg.await(), wiki.await(), commons?.await())
         }
         val candidates = buildList {
             ddgHtml?.let { addAll(SearchResultParser.parseDuckDuckGo(it)) }
             wikiJson?.let { addAll(SearchResultParser.parseWikipedia(it)) }
-        }.distinctBy { runCatching { URI(it.url).host?.lowercase() }.getOrNull() ?: it.url }
+            commonsJson?.let { addAll(SearchResultParser.parseCommonsImages(it)) }
+        }.distinctBy { source -> if (source.provider == SearchProvider.WIKIMEDIA_COMMONS) source.url else runCatching { URI(source.url).host?.lowercase() }.getOrNull() ?: source.url }
             .sortedByDescending { relevance(safeQuery, it) }
             .take(MAX_SOURCES)
         if (candidates.isEmpty()) {
@@ -142,7 +152,8 @@ class DeepWebSearchEngine(
                     runCatching {
                         check(isEnabled()) { "Веб-поиск выключен." }
                         val html = transport.get(source.url)
-                        val excerpt = SearchResultParser.extractMainText(html, source.url, MAX_EXCERPT_CHARS)
+                        val pageText = SearchResultParser.extractMainText(html, source.url, MAX_EXCERPT_CHARS)
+                        val excerpt = listOf(source.snippet, pageText).filter { it.isNotBlank() }.joinToString(" ")
                         if (excerpt.isBlank()) null else RetrievedPage(source.title, source.url, excerpt)
                     }.getOrNull()
                 }
@@ -181,6 +192,7 @@ class DeepWebSearchEngine(
     }
 
     private companion object {
+        val IMAGE_QUERY_TERMS = listOf("фото", "фотограф", "картинк", "изображен", "photo", "picture", "image")
         const val MAX_QUERY_CHARS = 500
         const val MAX_SOURCES = 3
         const val MAX_EXCERPT_CHARS = 1800

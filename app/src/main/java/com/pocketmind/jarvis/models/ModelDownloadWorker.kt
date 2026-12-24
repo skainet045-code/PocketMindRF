@@ -19,8 +19,12 @@ class ModelDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
         }
         val folder = File(applicationContext.filesDir, "models")
         val model = File(folder, spec.fileName)
-        DownloadSupport.download(this, spec.url, model, 4101, spec.title)
-        check(sha256(model) == spec.sha256) { "GGUF checksum mismatch; the downloaded file was rejected." }
+        val staging = File(folder, spec.fileName + ".verified-pending")
+        staging.delete()
+        DownloadSupport.download(this, spec.url, staging, 4101, spec.title)
+        check(sha256(staging) == spec.sha256) { "GGUF checksum mismatch; the downloaded file was rejected." }
+        if (model.exists()) check(model.delete()) { "Could not replace the previous model file." }
+        check(staging.renameTo(model)) { "Could not finalize the verified model file." }
         applicationContext.getSharedPreferences("pocketmind_models", Context.MODE_PRIVATE)
             .edit()
             .putString("selected_model_path", model.absolutePath)
