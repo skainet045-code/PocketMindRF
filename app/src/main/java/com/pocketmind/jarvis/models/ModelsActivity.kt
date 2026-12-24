@@ -150,7 +150,9 @@ class ModelsActivity : ComponentActivity() {
             text = "Удалить модель семантической памяти"
             setOnClickListener {
                 workManager.cancelUniqueWork(EmbeddingModelDownloadWorker.UNIQUE_WORK)
-                File(filesDir, "models/${EmbeddingModelDownloadWorker.MODEL_FILE}").delete()
+                File(filesDir, "models/" + EmbeddingModelDownloadWorker.MODEL_FILE).delete()
+                getSharedPreferences("pocketmind_models", MODE_PRIVATE).edit()
+                    .remove("embedding_model_sha256").apply()
                 refreshEmbeddingStatus()
                 status.text = "Модель семантической памяти удалена. Сохранённые векторы заметок останутся в локальной памяти."
             }
@@ -166,8 +168,10 @@ class ModelsActivity : ComponentActivity() {
 
     private fun refreshEmbeddingStatus() {
         if (!::embeddingStatus.isInitialized) return
-        val file = File(filesDir, "models/${EmbeddingModelDownloadWorker.MODEL_FILE}")
-        embeddingStatus.text = if (file.isFile && file.length() >= LocalModelDispatcher.MIN_EMBEDDING_MODEL_BYTES) {
+        val file = File(filesDir, "models/" + EmbeddingModelDownloadWorker.MODEL_FILE)
+        val verified = getSharedPreferences("pocketmind_models", MODE_PRIVATE)
+            .getString("embedding_model_sha256", null) == LocalModelDispatcher.EMBEDDING_MODEL_SHA256
+        embeddingStatus.text = if (verified && file.isFile && file.length() >= LocalModelDispatcher.MIN_EMBEDDING_MODEL_BYTES) {
             "Семантическая модель установлена · ${file.length() / (1024 * 1024)} МБ"
         } else "Семантическая модель не установлена · доступен лексический поиск"
     }
