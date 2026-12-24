@@ -4,7 +4,7 @@
 
 ## Android toolchain
 
-- Android compileSdk / targetSdk: 36 (stable SDK; app is backward-compatible and runs on Android 17).
+- Android compileSdk / targetSdk: 35 (stable SDK; app is backward-compatible and runs on Android 17).
 - Android Gradle Plugin: 8.8.2.
 - Kotlin: 2.2.20.
 - Gradle Wrapper: 8.10.2.
@@ -13,7 +13,7 @@
 - ABI: arm64-v8a only; minSdk 26.
 - Java 17.
 
-The Android 17 API 37 preview package was not available from the GitHub Actions SDK repository when CI was checked. The project therefore builds against stable API 36 and does not opt into API-37-only behavior changes. It can run on Android 17; API 37 targeting can be enabled when the stable SDK package is available. AGP 8.8.2 requires Gradle 8.10.2, so the requested wrapper version is retained.
+The Android 17 API 37 package was unavailable in the GitHub Actions SDK repository. Also, Android API 37 requires AGP 9.1.1 / Gradle 9.3.1, while API 36 requires AGP 8.9.1 / Gradle 8.11.1. To honor the requested Gradle 8.10.2 and AGP 8.7+ toolchain, this branch builds against stable API 35. It is compatible with Android 17 devices, but it does not opt into API-36/37-only target behavior changes. Raise the SDK and toolchain together when that becomes an explicit requirement.
 
 The branch includes wrapper bootstrap scripts and gradle-wrapper.properties. First CI run generates the official Gradle 8.10.2 wrapper JAR and replaces the bootstrap scripts. After that, run: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug.
 
