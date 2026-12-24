@@ -596,7 +596,7 @@ class MainActivity : ComponentActivity() {
             } else {
                 roundedBackground(Color.rgb(18, 22, 29), Color.rgb(39, 48, 61), 20)
             }
-            isTextSelectable = true
+            setTextIsSelectable(true)
         }
         val maxWidth = (resources.displayMetrics.widthPixels * 0.82f).toInt()
         row.addView(bubble, LinearLayout.LayoutParams(maxWidth, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -606,7 +606,8 @@ class MainActivity : ComponentActivity() {
 
     private fun addSystemChip(message: String) {
         if (message.isBlank()) return
-        val chip = TextView(this).apply {
+        val chip = TextView(this)
+        chip.apply {
             text = message
             textSize = 11f
             setTextColor(Color.rgb(156, 173, 193))
@@ -614,7 +615,9 @@ class MainActivity : ComponentActivity() {
             maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
             background = roundedBackground(Color.rgb(16, 20, 26), Color.rgb(39, 48, 61), 18)
-            setOnClickListener { chip.setMaxLines(if (chip.maxLines == 2) 12 else 2) }
+        }
+        chip.setOnClickListener {
+            chip.setMaxLines(if (chip.maxLines == 2) 12 else 2)
         }
         val row = LinearLayout(this).apply {
             gravity = Gravity.START
