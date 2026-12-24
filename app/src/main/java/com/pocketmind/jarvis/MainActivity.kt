@@ -55,6 +55,8 @@ import com.pocketmind.jarvis.tasks.TasksActivity
 import com.pocketmind.jarvis.tasks.TaskDatabase
 import com.pocketmind.jarvis.tasks.TaskCaptureParser
 import com.pocketmind.jarvis.tasks.TaskReminderScheduler
+import com.pocketmind.jarvis.documents.DocumentImportActivity
+import com.pocketmind.jarvis.documents.DocumentTextProcessor
 import com.pocketmind.jarvis.vision.LocalVisionAnalyzer
 import com.pocketmind.jarvis.voice.AssistantTts
 import com.pocketmind.jarvis.voice.VoskSpeechController
@@ -175,6 +177,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         topBar.addView(webSearchSwitch)
+        topBar.addView(actionButton("ДОК", compact = true).apply {
+            setOnClickListener { startActivity(Intent(this@MainActivity, DocumentImportActivity::class.java)) }
+        })
         topBar.addView(actionButton("ЗАДАЧИ", compact = true).apply {
             setOnClickListener { startActivity(Intent(this@MainActivity, TasksActivity::class.java)) }
         })
@@ -269,6 +274,7 @@ class MainActivity : ComponentActivity() {
         setContentView(root)
         ViewCompat.requestApplyInsets(root)
         refreshSelfAwareness()
+        handleIncomingDocument(intent)
     }
 
     override fun onResume() {
@@ -316,6 +322,14 @@ class MainActivity : ComponentActivity() {
         diagnosticsView.text = SelfAwareness(ToolRegistry()).assess(runtime, lastToolReply).describe()
     }
 
+    private fun handleIncomingDocument(source: Intent?) {
+        val documentText = source?.getStringExtra(DocumentImportActivity.EXTRA_DOCUMENT_TEXT) ?: return
+        val documentName = source.getStringExtra(DocumentImportActivity.EXTRA_DOCUMENT_NAME) ?: "документ"
+        source.removeExtra(DocumentImportActivity.EXTRA_DOCUMENT_TEXT)
+        source.removeExtra(DocumentImportActivity.EXTRA_DOCUMENT_NAME)
+        promptInput.setText(DocumentTextProcessor.summaryPrompt(documentName, documentText))
+        promptInput.post { sendMessage() }
+    }
     private fun sendMessage() {
         if (generationJob?.isActive == true) {
             toast("Дождитесь ответа или остановите генерацию.")
@@ -815,6 +829,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        handleIncomingDocument(intent)
         if (intent.action == Intent.ACTION_ASSIST || intent.action == Intent.ACTION_VOICE_COMMAND) promptInput.requestFocus()
     }
 

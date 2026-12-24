@@ -26,6 +26,7 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".models.ModelsActivity" android:exported="false" />
         <activity android:name=".tasks.TasksActivity" android:exported="false" />
+        <activity android:name=".documents.DocumentImportActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
