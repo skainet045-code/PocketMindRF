@@ -47,7 +47,8 @@ object LlamaBridge {
     private external fun nativeGenerate(prompt: String, maxTokens: Int, generationId: Long, callback: TokenCallback): String?
     private external fun nativeBeginGeneration(): Long
     private external fun nativeCancel(generationId: Long)
-    private external fun nativeClose()\n    private external fun nativeChatTemplate(): ByteArray?
+    private external fun nativeClose()
+    private external fun nativeChatTemplate(): ByteArray?
 
     suspend fun loadModel(file: File, contextSize: Int = 1024, threads: Int = 4, embeddingMode: Boolean = false, batchThreads: Int = threads, batchTokens: Int = 256, ubatchTokens: Int = 256) {
         requireNativeLibrary()
