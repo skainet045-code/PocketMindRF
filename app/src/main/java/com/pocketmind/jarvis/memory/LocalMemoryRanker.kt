@@ -51,7 +51,7 @@ object LocalMemoryRanker {
             addFeature(result, "w:$token", 1.0f)
             val padded = "^$token$"
             if (padded.length >= 3) {
-                for (index in 0..padded.length - 3) {
+                for (index in 0 until padded.length - 2) {
                     addFeature(result, "c:${padded.substring(index, index + 3)}", 0.28f)
                 }
             }
@@ -62,7 +62,7 @@ object LocalMemoryRanker {
     private fun addFeature(vector: FloatArray, feature: String, weight: Float) {
         val hash = feature.hashCode()
         val index = (hash and Int.MAX_VALUE) % DIMENSIONS
-        vector[index] += if (hash and 0x40000000 == 0) weight else -weight
+        vector[index] += if ((hash and 0x40000000) == 0) weight else -weight
     }
 
     private fun cosine(left: FloatArray, right: FloatArray): Float {
