@@ -30,6 +30,7 @@ import com.pocketmind.jarvis.agent.RuntimeReadiness
 import com.pocketmind.jarvis.agent.SelfAwareness
 import com.pocketmind.jarvis.agent.ToolRegistry
 import com.pocketmind.jarvis.llm.LlamaBridge
+import com.pocketmind.jarvis.llm.LocalModelDispatcher
 import com.pocketmind.jarvis.memory.MemoryStore
 import com.pocketmind.jarvis.memory.RememberCommandParser
 import com.pocketmind.jarvis.voice.SentenceChunker
@@ -61,6 +62,7 @@ class MainActivity : ComponentActivity() {
     private var generationJob: Job? = null
     private var listening = false
     private val cognitiveEngine = CognitiveEngine()
+    private lateinit var modelDispatcher: LocalModelDispatcher
 
     private val microphonePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startRecognition() else toast("Для распознавания нужна запись с микрофона.")
@@ -89,6 +91,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         memory = MemoryStore(this)
+        modelDispatcher = LocalModelDispatcher(this)
         tts = AssistantTts(this) {
             runOnUiThread {
                 if (::diagnosticsView.isInitialized) refreshSelfAwareness()
@@ -196,17 +199,18 @@ class MainActivity : ComponentActivity() {
         generationJob = lifecycleScope.launch {
             stopGenerationButton.isEnabled = true
             try {
-                val modelPath = getSharedPreferences("pocketmind_models", MODE_PRIVATE)
-                    .getString("selected_model_path", null)
-                    ?: error("Сначала загрузите или выберите GGUF на экране «Модели».")
-                if (!LlamaBridge.isLoaded()) LlamaBridge.loadModel(File(modelPath), contextSize = 4096, threads = 4)
-                runOnUiThread { refreshSelfAwareness() }
                 val cognitiveTurn = cognitiveEngine.prepareTurn(memory.recent().dropLast(1), userText, memory.recall(userText))
-                val prompt = cognitiveTurn.prompt
+                val dispatch = modelDispatcher.prepare(userText, cognitiveTurn.prompt)
+                if (!dispatch.supported) {
+                    appendTranscript("JARVIS: ${dispatch.note}\n\n")
+                    return@launch
+                }
+                appendTranscript("[Диспетчер: ${dispatch.task.name.lowercase()} · ${dispatch.note}]\n")
+                runOnUiThread { refreshSelfAwareness() }
                 val answer = StringBuilder()
                 val sentenceChunker = SentenceChunker()
                 appendTranscript("JARVIS: ")
-                LlamaBridge.generate(prompt, 256).collect { token ->
+                modelDispatcher.generate(dispatch, 256).collect { token ->
                     answer.append(token)
                     appendTranscript(token)
                     sentenceChunker.append(token).forEach { tts.speakQueued(it) }
