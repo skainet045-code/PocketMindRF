@@ -15,6 +15,9 @@
 - [ ] Add migration/export controls and focused memory tests.
 
 ## Phase 3 — local model
+- [x] Offline specialist task router for general, translation, coding and memory profiles.
+- [x] Serialized GGUF switching with one resident llama.cpp context and optional specialist-file discovery.
+- [x] Explicit vision capability gate; no false claim of image understanding before multimodal JNI support.
 - [x] Pin llama.cpp source and add ARM64 CMake/JNI bridge.
 - [x] mmap model loading, four inference threads and 4096-token context defaults.
 - [x] Token callback exposed as Kotlin Flow.
