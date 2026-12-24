@@ -75,7 +75,7 @@ class LocalModelDispatcher(context: Context) {
             loadedPath = null
             val selection = AdaptiveModelSelector.select(DeviceCapabilityProfiler.profile(appContext), listOf(file), file)
             require(selection.file != null) { selection.explanation }
-            LocalLlmEngine.loadModel(file, contextSize = selection.runtimeProfile.contextTokens, threads = selection.runtimeProfile.decodeThreads)
+            LocalLlmEngine.loadModel(file, contextSize = selection.runtimeProfile.contextTokens, threads = selection.runtimeProfile.decodeThreads, batchThreads = selection.runtimeProfile.batchThreads, batchTokens = selection.runtimeProfile.batchTokens, ubatchTokens = selection.runtimeProfile.ubatchTokens)
             loadedPath = file.absolutePath
         }
     }
@@ -110,7 +110,7 @@ class LocalModelDispatcher(context: Context) {
                 if (LlamaBridge.isLoaded()) LlamaBridge.close()
                 loadedPath = null
                 val runtime = dispatch.runtimeProfile ?: AdaptiveModelSelector.runtimeFor(DeviceCapabilityProfiler.profile(appContext))
-                LocalLlmEngine.loadModel(file, contextSize = runtime.contextTokens, threads = runtime.decodeThreads)
+                LocalLlmEngine.loadModel(file, contextSize = runtime.contextTokens, threads = runtime.decodeThreads, batchThreads = runtime.batchThreads, batchTokens = runtime.batchTokens, ubatchTokens = runtime.ubatchTokens)
                 loadedPath = file.absolutePath
             }
             emitAll(LocalLlmEngine.generate(dispatch.prompt, maxTokens))
