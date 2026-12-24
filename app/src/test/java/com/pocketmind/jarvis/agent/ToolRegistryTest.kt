@@ -45,6 +45,19 @@ class ToolRegistryTest {
     }
 
     @Test
+    fun validatesAlarmAndDialerArguments() {
+        assertNull(registry.validate(ToolCall("alarm", "set_alarm", mapOf("hour" to "7", "minute" to "30"))))
+        assertEquals("Invalid alarm time.", registry.validate(ToolCall("bad-alarm", "set_alarm", mapOf("hour" to "25", "minute" to "30"))))
+        assertNull(registry.validate(ToolCall("dial", "dial_number", mapOf("number" to "+79991234567"))))
+    }
+
+    @Test
+    fun notificationReadingRequiresConfirmation() {
+        assertEquals(true, registry.find("read_notifications")?.requiresConfirmation)
+        assertNull(registry.validate(ToolCall("notifications", "read_notifications")))
+    }
+
+    @Test
     fun requiresConfirmationForMute() {
         val mute = registry.find("volume_mute")
         assertEquals(true, mute?.requiresConfirmation)
