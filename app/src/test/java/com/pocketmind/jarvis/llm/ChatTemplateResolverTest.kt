@@ -55,10 +55,10 @@ class ChatTemplateResolverTest {
         assertTrue(wrapped.contains("Keep the user's context."))
     }
 
-    @Test fun wrapsPlainRagPromptAsUserTurn() {
+    @Test fun wrapsPlainRagPromptAsSystemAndUserTurns() {
         val wrapped = ChatTemplateResolver.ensureChatMl("Question with retrieved web excerpts")
-        assertTrue(wrapped.startsWith("<|im_start|>user\n"))
-        assertTrue(wrapped.contains("Question with retrieved web excerpts<|im_end|>"))
+        assertTrue(wrapped.startsWith("<|im_start|>system\n"))
+        assertTrue(wrapped.contains("<|im_start|>user\nQuestion with retrieved web excerpts<|im_end|>"))
         assertTrue(wrapped.endsWith("<|im_start|>assistant\n"))
     }
 
