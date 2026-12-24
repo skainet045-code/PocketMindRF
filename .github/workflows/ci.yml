@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, feat/android17-arm64-llama-vosk]
   workflow_dispatch:
 concurrency:
   group: pocketmind-${{ github.event.pull_request.number || github.ref }}
