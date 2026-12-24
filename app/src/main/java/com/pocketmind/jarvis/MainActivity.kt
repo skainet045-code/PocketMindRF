@@ -20,6 +20,9 @@ import com.pocketmind.jarvis.agent.AgentCore
 import com.pocketmind.jarvis.agent.CognitiveEngine
 import com.pocketmind.jarvis.agent.AgentReply
 import com.pocketmind.jarvis.agent.ToolCall
+import com.pocketmind.jarvis.agent.TaskPlanner
+import com.pocketmind.jarvis.agent.AgentTaskPlan
+import com.pocketmind.jarvis.agent.PlanExecutor
 import com.pocketmind.jarvis.agent.VoiceCommandParser
 import com.pocketmind.jarvis.agent.ResponseReflector
 import com.pocketmind.jarvis.agent.Readiness
@@ -48,6 +51,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var agentCore: AgentCore
     private var pendingToolCall: ToolCall? = null
     private var pendingToolConfirmed = false
+    private var pendingPlan: AgentTaskPlan? = null
+    private var pendingPlanConfirmedIds: Set<String> = emptySet()
     private var lastToolReply: AgentReply? = null
     private lateinit var tts: AssistantTts
     private lateinit var speech: VoskSpeechController
@@ -66,9 +71,19 @@ class MainActivity : ComponentActivity() {
         val confirmed = pendingToolConfirmed
         pendingToolCall = null
         pendingToolConfirmed = false
-        if (call == null) return@registerForActivityResult
-        if (granted) executeToolCall(call, confirmed)
-        else appendTranscript("JARVIS: Действие не выполнено: разрешение CAMERA не предоставлено.\n\n")
+        if (call != null) {
+            if (granted) executeToolCall(call, confirmed)
+            else appendTranscript("JARVIS: Действие не выполнено: разрешение CAMERA не предоставлено.\n\n")
+            return@registerForActivityResult
+        }
+        val plan = pendingPlan
+        val confirmedIds = pendingPlanConfirmedIds
+        pendingPlan = null
+        pendingPlanConfirmedIds = emptySet()
+        if (plan != null) {
+            if (granted) executeReviewedPlan(plan, confirmedIds)
+            else appendTranscript("JARVIS: План отменён: разрешение CAMERA не предоставлено.\n\n")
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -154,6 +169,17 @@ class MainActivity : ComponentActivity() {
         promptInput.text.clear()
         memory.append("user", userText)
         appendTranscript("Вы: $userText\n")
+        val proposedPlan = VoiceCommandParser.parsePlan(userText)
+        if (proposedPlan != null && proposedPlan.size > 1) {
+            val result = TaskPlanner(ToolRegistry()).createPlan(userText, proposedPlan)
+            val plan = result.plan
+            if (plan == null) {
+                appendTranscript("JARVIS: План отклонён — ${result.error}\n\n")
+            } else {
+                reviewPlan(plan)
+            }
+            return
+        }
         val toolCall = VoiceCommandParser.parse(userText)
         if (toolCall != null) {
             handleToolCommand(toolCall)
@@ -204,6 +230,84 @@ class MainActivity : ComponentActivity() {
                 generationJob = null
                 refreshSelfAwareness()
             }
+        }
+    }
+
+    private fun reviewPlan(plan: AgentTaskPlan) {
+        val summary = plan.steps.joinToString("\n") { step ->
+            "\${step.index + 1}. \${step.description}" +
+                if (step.requiresConfirmation) " (потребуется отдельное подтверждение)" else ""
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Проверка плана · \${plan.steps.size} шага")
+            .setMessage("Цель: \${plan.goal}\n\n$summary\n\nНи одно действие ещё не выполнено.")
+            .setPositiveButton("Проверить шаги") { _, _ ->
+                confirmPlanSteps(plan, 0, emptySet())
+            }
+            .setNegativeButton("Отмена") { _, _ ->
+                appendTranscript("JARVIS: План отменён до выполнения.\n\n")
+            }
+            .show()
+    }
+
+    private fun confirmPlanSteps(plan: AgentTaskPlan, index: Int, confirmedIds: Set<String>) {
+        if (index >= plan.steps.size) {
+            if (plan.steps.any { it.call.name == "torch_on" } &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
+            ) {
+                pendingPlan = plan
+                pendingPlanConfirmedIds = confirmedIds
+                cameraPermission.launch(Manifest.permission.CAMERA)
+            } else {
+                executeReviewedPlan(plan, confirmedIds)
+            }
+            return
+        }
+        val step = plan.steps[index]
+        if (!step.requiresConfirmation) {
+            confirmPlanSteps(plan, index + 1, confirmedIds)
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Подтвердить шаг \${index + 1}")
+            .setMessage("\${step.description}\n\nРазрешить именно это действие?")
+            .setPositiveButton("Разрешить") { _, _ ->
+                confirmPlanSteps(plan, index + 1, confirmedIds + step.call.id)
+            }
+            .setNegativeButton("Отмена всего плана") { _, _ ->
+                appendTranscript("JARVIS: План отменён; ни один шаг не запущен.\n\n")
+            }
+            .show()
+    }
+
+    private fun executeReviewedPlan(plan: AgentTaskPlan, confirmedIds: Set<String>) {
+        lifecycleScope.launch {
+            appendTranscript("JARVIS: План проверен. Выполняю разрешённые шаги…\n")
+            val result = withContext(Dispatchers.IO) {
+                PlanExecutor(TaskPlanner(ToolRegistry())).execute(
+                    plan = plan,
+                    userReviewed = true,
+                    confirmedStepIds = confirmedIds
+                ) { call, confirmed ->
+                    agentCore.executeFromUserAction(call, userConfirmed = confirmed)
+                }
+            }
+            result.results.forEach { executed ->
+                val line = if (executed.reply.accepted) {
+                    "Шаг \${executed.step.index + 1}: \${executed.reply.message}"
+                } else {
+                    "Шаг \${executed.step.index + 1}: не выполнен — \${executed.reply.message}"
+                }
+                appendTranscript("$line\n")
+                memory.append("assistant", line)
+                memory.learnFromResult("android_tool_\${executed.step.call.name}", executed.reply.message, executed.reply.accepted)
+            }
+            val ending = if (result.completed) "План завершён." else "План остановлен: \${result.stoppedReason}"
+            appendTranscript("JARVIS: $ending\n\n")
+            memory.append("assistant", ending)
+            tts.speakQueued(ending)
+            lastToolReply = result.results.lastOrNull()?.reply
+            refreshSelfAwareness()
         }
     }
 
