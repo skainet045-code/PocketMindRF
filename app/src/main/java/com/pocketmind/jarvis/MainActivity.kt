@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var stopGenerationButton: Button
     private var generationJob: Job? = null
     private var listening = false
-    private val planner = AgentPlanner()
+    private val cognitiveEngine = CognitiveEngine()
 
     private val microphonePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startRecognition() else toast("Для распознавания нужна запись с микрофона.")
@@ -175,7 +175,8 @@ class MainActivity : ComponentActivity() {
                     ?: error("Сначала загрузите или выберите GGUF на экране «Модели».")
                 if (!LlamaBridge.isLoaded()) LlamaBridge.loadModel(File(modelPath), contextSize = 4096, threads = 4)
                 runOnUiThread { refreshSelfAwareness() }
-                val prompt = planner.buildPrompt(memory.recent().dropLast(1), userText, memory.recall(userText))
+                val cognitiveTurn = cognitiveEngine.prepareTurn(memory.recent().dropLast(1), userText, memory.recall(userText))
+                val prompt = cognitiveTurn.prompt
                 val answer = StringBuilder()
                 val sentenceChunker = SentenceChunker()
                 appendTranscript("JARVIS: ")
