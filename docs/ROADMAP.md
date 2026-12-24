@@ -19,7 +19,8 @@
 - [x] WorkManager Qwen2.5-3B-Instruct Q4_K_M download/progress and local GGUF import.
 - [ ] Verify native compilation and inference on a physical Galaxy A15.
 - [x] Buffer split UTF-8 token pieces safely across JNI callbacks.
-- [ ] Add inference cancellation and model-specific chat templates.
+- [x] Add cooperative inference cancellation through JNI and a Stop control in the chat UI.
+- [ ] Add model-specific chat templates.
 - [ ] Benchmark memory, latency and thermals; consider 2048-token fallback.
 
 ## Phase 4 — offline voice and assistant entry point
