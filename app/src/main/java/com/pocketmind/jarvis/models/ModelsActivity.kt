@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.provider.OpenableColumns
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -51,9 +52,16 @@ class ModelsActivity : ComponentActivity() {
             }
         })
         layout.addView(qwenProgress, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        val qwenLicenseAccepted = CheckBox(this).apply {
+            text = "Я ознакомился с лицензией Qwen и использую модель только в некоммерческих целях."
+        }
+        layout.addView(qwenLicenseAccepted)
         layout.addView(Button(this).apply {
             text = "Скачать Qwen GGUF"
+            isEnabled = false
+            qwenLicenseAccepted.setOnCheckedChangeListener { _, checked -> isEnabled = checked }
             setOnClickListener {
+                if (!qwenLicenseAccepted.isChecked) return@setOnClickListener
                 enqueue(ModelDownloadWorker.UNIQUE_WORK, OneTimeWorkRequestBuilder<ModelDownloadWorker>()
                     .setConstraints(networkConstraints()).build())
             }
