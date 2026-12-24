@@ -162,16 +162,35 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshSelfAwareness() {
+        // A model file being installed and a JNI library being loadable are
+        // independent facts. Do not report the native engine unavailable just
+        // because the user has not downloaded/selected a GGUF yet.
+        val modelFileAvailable = runCatching {
+            modelDispatcher.prepare("", "").supported
+        }.getOrDefault(false)
         val modelLoaded = runCatching {
             LlamaBridge.isLoaded() && !LlamaBridge.isEmbeddingModelLoaded()
         }.getOrDefault(false)
+        val nativeLibraryAvailable = runCatching {
+            LlamaBridge.isNativeLibraryAvailable()
+        }.getOrDefault(false)
         val runtime = RuntimeReadiness(
-            localModel = if (modelLoaded) Readiness.READY else Readiness.UNAVAILABLE,
-            nativeInference = if (modelLoaded) Readiness.READY else Readiness.UNAVAILABLE,
+            localModel = if (modelFileAvailable) Readiness.READY else Readiness.UNAVAILABLE,
+            nativeInference = if (nativeLibraryAvailable) Readiness.READY else Readiness.UNAVAILABLE,
             speechRecognition = if (speech.isModelAvailable) Readiness.READY else Readiness.UNAVAILABLE,
             speechListening = speech.isListening,
             speechOutput = if (tts.isReady) Readiness.READY else Readiness.UNAVAILABLE,
-            cameraOcr = Readiness.READY
+            cameraOcr = Readiness.READY,
+            localModelDetail = when {
+                modelLoaded -> "языковая GGUF-модель загружена в память"
+                modelFileAvailable -> "GGUF найдена; будет загружена при первом запросе"
+                else -> "GGUF не найдена; импортируйте или скачайте модель на экране «Модели»"
+            },
+            nativeInferenceDetail = if (nativeLibraryAvailable) {
+                "JNI-библиотека llama.cpp загружена; готовность конкретной модели проверяется при её загрузке"
+            } else {
+                "JNI-библиотека pocketmind_llama не загрузилась; проверьте ARM64 APK и нативную библиотеку"
+            }
         )
         diagnosticsView.text = SelfAwareness(ToolRegistry()).assess(runtime, lastToolReply).describe()
     }
