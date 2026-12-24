@@ -66,8 +66,8 @@ class LocalModelDispatcher(context: Context) {
             loadedPath = file.absolutePath
         }
         val vector = LlamaBridge.embed(prefix + text.take(3500))
-        check(vector.size == EMBEDDING_DIMENSIONS) {
-            "Unexpected E5 vector size: ${vector.size}; expected $EMBEDDING_DIMENSIONS."
+        check(vector.size == EMBEDDING_DIMENSIONS && vector.all { it.isFinite() }) {
+            "E5 returned an invalid vector; expected $EMBEDDING_DIMENSIONS finite values."
         }
         vector
     }
