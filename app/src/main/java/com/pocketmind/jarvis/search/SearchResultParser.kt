@@ -8,7 +8,7 @@ import java.nio.charset.StandardCharsets
 import org.json.JSONObject
 import org.jsoup.Jsoup
 
-enum class SearchProvider { DUCKDUCKGO, WIKIPEDIA }
+enum class SearchProvider { DUCKDUCKGO, WIKIPEDIA, WIKIMEDIA_COMMONS }
 
 data class SearchSource(
     val title: String,
@@ -64,6 +64,38 @@ object SearchResultParser {
                 provider = SearchProvider.WIKIPEDIA
             )
         }.take(12)
+    }
+
+
+    fun parseCommonsImages(json: String): List<SearchSource> {
+        val root = JSONObject(json)
+        val pages = root.optJSONObject("query")?.optJSONObject("pages") ?: return emptyList()
+        val seen = LinkedHashSet<String>()
+        return pages.keys().asSequence().mapNotNull { key ->
+            val item = pages.optJSONObject(key) ?: return@mapNotNull null
+            val title = item.optString("title").removePrefix("File:").trim()
+            val imageInfo = item.optJSONArray("imageinfo")?.optJSONObject(0)
+                ?: return@mapNotNull null
+            val pageUrl = normalizeUrl(imageInfo.optString("descriptionurl")) ?: return@mapNotNull null
+            if (!seen.add(pageUrl)) return@mapNotNull null
+            val metadata = imageInfo.optJSONObject("extmetadata")
+            val description = metadata?.optJSONObject("ImageDescription")?.optString("value")
+                ?.let { Jsoup.parse(it).text() }.orEmpty()
+            val thumbUrl = normalizeUrl(imageInfo.optString("thumburl")).orEmpty()
+            val snippet = buildString {
+                if (description.isNotBlank()) append(description.take(360))
+                if (thumbUrl.isNotBlank()) {
+                    if (isNotEmpty()) append(" · ")
+                    append("Файл изображения: ").append(thumbUrl)
+                }
+            }
+            SearchSource(
+                title = title.take(180).ifBlank { "Изображение Wikimedia Commons" },
+                url = pageUrl,
+                snippet = snippet,
+                provider = SearchProvider.WIKIMEDIA_COMMONS
+            )
+        }.take(8).toList()
     }
 
     fun extractMainText(html: String, sourceUrl: String, maxChars: Int = 1800): String {
