@@ -36,7 +36,12 @@ class LocalModelDispatcher(context: Context) {
         val hasVisionContext = !visionContext.isNullOrBlank()
         val task = if (hasVisionContext && classifiedTask == ModelTask.GENERAL) ModelTask.VISION else classifiedTask
         val folder = File(appContext.filesDir, "models")
-        val files = LocalModelCatalog.installed(folder.listFiles()?.toList().orEmpty())
+        val files = LocalModelCatalog.installedIn(
+            folder,
+            appContext.filesDir,
+            appContext.cacheDir,
+            File(appContext.cacheDir, "models")
+        )
         val modelPreferences = appContext.getSharedPreferences("pocketmind_models", Context.MODE_PRIVATE)
         val manualSelection = modelPreferences.getString("model_selection_mode", "auto") == "manual"
         val selectedPath = if (manualSelection) modelPreferences.getString("selected_model_path", null) else null
