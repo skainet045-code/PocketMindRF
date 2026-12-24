@@ -61,6 +61,8 @@ class MemoryStore(context: Context) {
         writeArray(KEY_MEMORIES, items)
     }
 
+    @Synchronized fun hasSemanticMemories(): Boolean = readMemories().any { it.embedding != null }
+
     @Synchronized fun recall(query: String, limit: Int = 8): List<MemoryRecord> =
         LocalMemoryRanker.rank(query, readMemories(), limit.coerceIn(1, 20))
 
