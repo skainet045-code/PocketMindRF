@@ -21,7 +21,9 @@ import com.pocketmind.jarvis.memory.MemoryStore
 import com.pocketmind.jarvis.models.ModelsActivity
 import com.pocketmind.jarvis.voice.AssistantTts
 import com.pocketmind.jarvis.voice.VoskSpeechController
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -33,6 +35,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var tts: AssistantTts
     private lateinit var speech: VoskSpeechController
     private lateinit var microphoneButton: Button
+    private lateinit var stopGenerationButton: Button
+    private var generationJob: Job? = null
     private var listening = false
     private val planner = AgentPlanner()
 
@@ -64,6 +68,15 @@ class MainActivity : ComponentActivity() {
                 text = "Отправить"; setOnClickListener { sendMessage() }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(Button(this@MainActivity).apply {
+                text = "Стоп"
+                isEnabled = false
+                stopGenerationButton = this
+                setOnClickListener {
+                    generationJob?.cancel()
+                    isEnabled = false
+                }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(Button(this@MainActivity).apply {
                 text = "Слушать"
                 microphoneButton = this
                 setOnClickListener { requestMicrophone() }
@@ -81,7 +94,9 @@ class MainActivity : ComponentActivity() {
         promptInput.text.clear()
         memory.append("user", userText)
         appendTranscript("Вы: $userText\n")
-        lifecycleScope.launch {
+        if (generationJob?.isActive == true) return
+        generationJob = lifecycleScope.launch {
+            stopGenerationButton.isEnabled = true
             try {
                 val modelPath = getSharedPreferences("pocketmind_models", MODE_PRIVATE)
                     .getString("selected_model_path", null)
@@ -98,8 +113,14 @@ class MainActivity : ComponentActivity() {
                 memory.append("assistant", answer.toString())
                 memory.learnFromResult("local_llm_reply", "Generated ${answer.length} characters", answer.isNotBlank())
                 tts.speak(answer.toString())
+            } catch (cancelled: CancellationException) {
+                appendTranscript("\n[Генерация остановлена]\n\n")
+                throw cancelled
             } catch (error: Exception) {
                 appendTranscript("\nОшибка: ${error.message}\n\n")
+            } finally {
+                stopGenerationButton.isEnabled = false
+                generationJob = null
             }
         }
     }
