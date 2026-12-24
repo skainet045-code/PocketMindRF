@@ -43,6 +43,7 @@ class VoiceCommandParserTest {
     fun parsesLocalPhoneAndNavigationCommands() {
         assertEquals("dial_number", VoiceCommandParser.parse("Позвони +79991234567")?.name)
         assertEquals("set_alarm", VoiceCommandParser.parse("Поставь будильник на 07:30")?.name)
+        assertEquals(mapOf("hour" to "7", "minute" to "0"), VoiceCommandParser.parse("Поставь будильник на семь")?.arguments)
         assertEquals("navigate", VoiceCommandParser.parse("Построй маршрут до Красной площади")?.name)
         assertEquals("read_notifications", VoiceCommandParser.parse("Прочитай уведомления")?.name)
         assertEquals("launch_app", VoiceCommandParser.parse("Открой карты")?.name)
