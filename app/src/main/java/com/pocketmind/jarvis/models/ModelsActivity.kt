@@ -44,7 +44,7 @@ class ModelsActivity : ComponentActivity() {
         voskProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
         layout.addView(status)
         layout.addView(TextView(this).apply {
-            text = "Мульти-ИИ: диспетчер загружает одну GGUF за раз. Импортируйте дополнительные модели: имя файла с coder/code направляет запросы на программирование, translate/NLLB — на перевод. Vision пока ожидает мультимодальный движок; текстовая модель изображения не анализирует."
+            text = "Мульти-ИИ: диспетчер загружает одну GGUF за раз. Импортируйте дополнительные модели: имя файла с coder/code направляет запросы на программирование, translate/NLLB — на перевод. Vision: встроенный локальный анализ меток объектов и OCR латиницы; это не полноценное мультимодальное понимание и не распознавание кириллицы."
         })
         layout.addView(TextView(this).apply { text = "Qwen2.5 3B Instruct · Q4_K_M · около 2,1 ГБ" })
         layout.addView(TextView(this).apply {
