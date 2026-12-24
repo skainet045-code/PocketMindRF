@@ -12,5 +12,6 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(llama_cpp)
 add_library(pocketmind_llama SHARED llama_jni.cpp)
+set_target_properties(pocketmind_llama PROPERTIES OUTPUT_NAME "pocketmind_llama")
 target_compile_options(pocketmind_llama PRIVATE -Wno-deprecated-declarations)
 target_link_libraries(pocketmind_llama PRIVATE llama android log)
