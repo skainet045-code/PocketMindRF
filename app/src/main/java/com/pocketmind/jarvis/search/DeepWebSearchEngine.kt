@@ -3,6 +3,7 @@ package com.pocketmind.jarvis.search
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.InetAddress
+import java.net.URI
 import java.net.UnknownHostException
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -126,7 +127,7 @@ class DeepWebSearchEngine(
         val candidates = buildList {
             ddgHtml?.let { addAll(SearchResultParser.parseDuckDuckGo(it)) }
             wikiJson?.let { addAll(SearchResultParser.parseWikipedia(it)) }
-        }.distinctBy { it.url }
+        }.distinctBy { runCatching { URI(it.url).host?.lowercase() }.getOrNull() ?: it.url }
             .sortedByDescending { relevance(safeQuery, it) }
             .take(MAX_SOURCES)
         if (candidates.isEmpty()) {
