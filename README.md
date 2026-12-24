@@ -1,48 +1,36 @@
 # PocketMind JARVIS
 
-Локальный Android-ассистент для Samsung Galaxy A15 и других ARM64-устройств.
+Локальный Android-ассистент для ARM64, нацелен на Samsung Galaxy A15 (8 ГБ RAM, Helio G99).
 
-## Статус
+## Android 17 build
 
-Проект находится в разработке. В репозитории есть Android-оболочка, allowlisted Android tools, Agent Core и первый JNI-мост к llama.cpp. **Сборка native-библиотеки, запуск модели и тестирование на Galaxy A15 пока не подтверждены.** Это не готовый APK.
+- Android API: compileSdk / targetSdk 37.
+- Android Gradle Plugin: 8.9.4.
+- Kotlin: 2.2.20.
+- Gradle: 8.11.1.
+- Android NDK: 27.2.12479018 (r27).
+- CMake: 3.31.6.
+- ABI: arm64-v8a only; minSdk 26.
+- Java 17.
 
-## Принципы
+Gradle 8.10.2 нельзя сочетать с Android 17 API 37: Android требует AGP 8.9.0-rc01 или новее, а AGP 8.9 требует Gradle 8.11.1 или новее. Поэтому используется Gradle 8.11.1. Требования: https://developer.android.com/about/versions/17/setup-sdk и https://developer.android.com/build/releases/about-agp.
 
-- Offline-first: inference выполняется локально и не требует облака или платного API.
-- Android API используются только через явные разрешения.
-- Языковая модель не получает прямого доступа к системе.
-- Опасные действия требуют отдельного подтверждения.
-- Память и рефлексия — программные механизмы, не человеческое сознание.
+Ветка содержит bootstrap-скрипты gradlew / gradlew.bat. Первый PR CI запускает официальный Gradle 8.11.1 Wrapper task, создаёт gradle-wrapper.jar и заменяет bootstrap-скрипты полноценными wrapper-скриптами в этой ветке. После этого локальный запуск: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug.
 
-## Структура
+## Native inference
 
-- `app/` — Android-приложение на Kotlin.
-- `app/src/main/java/.../llm/` — Kotlin API для локального inference.
-- `native/` — JNI bridge и CMake-конфигурация llama.cpp.
-- `core/python/` — локальная память, рефлексия и планирование (пока reference/prototype code).
-- `docs/` — архитектура, безопасность и план разработки.
+llama.cpp is pinned to immutable upstream commit 7b923e60af99239b876f33c192b736623ab573cf. CMake FetchContent builds the C++ library and JNI bridge for ARM64. Default inference parameters: 4 threads, 4096 context tokens, mmap enabled. Model files are stored outside the APK and Git.
 
-## Локальная модель
+## Models and voice
 
-- llama.cpp закреплён на upstream commit `7b923e60af99239b876f33c192b736623ab573cf` (release v1.2.0).
-- Целевая ABI — `arm64-v8a`; Android NDK `27.2.12479018`; CMake `3.31.6`.
-- Первый native build скачивает закреплённый исходный код llama.cpp через CMake FetchContent. После сборки inference не требует интернета.
-- GGUF-модель должна находиться в приватном хранилище приложения; модель не включается в Git или APK.
-- Kotlin API: `LocalLlmEngine.loadModel(file)`, `generate(prompt)`, `close()`. Вызовы синхронные — выполнять только на worker thread.
-- Текущий JNI-прототип использует CPU и greedy sampling; chat templates, потоковая генерация, отмена и UI импорта модели ещё не реализованы.
+Model manager downloads Qwen2.5-3B-Instruct-GGUF Q4_K_M from the upstream Hugging Face model repository, or imports a user-selected .gguf file. It also downloads and checksum-verifies the Vosk small Russian model. Vosk microphone capture starts only after a user tap and Android RECORD_AUDIO permission. Responses use Android TextToSpeech with Russian locale.
 
-Подробности и ограничения: [docs/LOCAL_LLM.md](docs/LOCAL_LLM.md).
+The assistant integration exposes ACTION_ASSIST / VOICE_COMMAND and an Android VoiceInteractionService. Availability as a Samsung side-key assistant depends on One UI's supported assistant selection settings and device policy.
 
-## Сборка
+## Privacy and limitations
 
-Открой репозиторий в Android Studio с JDK 17, Android SDK 35, NDK 27.2.12479018 и CMake 3.31.6. Первый native build требует сетевого доступа для загрузки pinned llama.cpp source. Затем запусти конфигурацию app на ARM64-устройстве или эмуляторе.
+No always-on microphone listener is enabled. Model download requires internet; inference, local memory, Vosk recognition, and TTS run on-device. Python prototypes in core/python are not packaged in the APK; active memory/planning code is Kotlin.
 
-CI запускает Python-тесты и Android debug build. До успешного CI и теста на физическом устройстве сборку нельзя считать проверенной.
+Qwen2.5-3B Q4_K_M is approximately 2.1 GB. 8 GB system RAM does not guarantee smooth operation with a 4096-token context; benchmark and thermal testing on the actual Galaxy A15 is still required. Check the upstream Qwen Research license before redistribution: https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF.
 
-## Лицензии моделей
-
-Перед выбором или распространением GGUF проверь лицензию конкретного checkpoint, условия перераспространения, tokenizer/chat template и checksum. Не включай большие файлы моделей в Git.
-
-## Безопасность
-
-Не добавляй в репозиторий пароли, API-ключи, токены, личные записи или дампы памяти. См. [SECURITY.md](SECURITY.md).
+This repository does not claim a verified APK until GitHub Actions passes and the app is tested on a physical device.
