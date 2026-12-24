@@ -23,7 +23,18 @@ object LocalMemoryRanker {
         val queryVector = vector(queryTerms)
         return memories.mapIndexed { index, memory ->
             val memoryTerms = terms("${memory.key} ${memory.value}")
-            val overlap = queryTerms.toSet().intersect(memoryTerms.toSet()).size.toFloat()
+            val querySet = queryTerms.toSet()
+            val memorySet = memoryTerms.toSet()
+            val exactOverlap = querySet.intersect(memorySet).size
+            // Russian case endings can survive the lightweight stemmer. Count
+            // a single unambiguous 4+ character prefix match as lexical evidence
+            // so "Лондоне" still retrieves a note containing "Лондон".
+            val prefixOverlap = querySet.count { queryTerm ->
+                queryTerm.length >= 4 && memorySet.any { memoryTerm ->
+                    memoryTerm.length >= 4 && (queryTerm.startsWith(memoryTerm) || memoryTerm.startsWith(queryTerm))
+                }
+            }
+            val overlap = (exactOverlap + prefixOverlap).toFloat()
             val similarity = cosine(queryVector, vector(memoryTerms))
             val exactPhrase = if (query.isNotBlank() &&
                 "${memory.key} ${memory.value}".contains(query.trim(), ignoreCase = true)) 0.8f else 0f
