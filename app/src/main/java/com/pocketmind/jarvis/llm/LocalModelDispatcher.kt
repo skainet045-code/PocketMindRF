@@ -92,10 +92,10 @@ object ModelTaskRouter {
     fun classify(text: String): ModelTask {
         val value = text.lowercase()
         return when {
-            listOf("на фото", "на картинке", "что изображено", "посмотри изображение", "распознай картинку").any(value::contains) -> ModelTask.VISION
-            listOf("переведи", "перевод", "translate", "translation").any(value::contains) -> ModelTask.TRANSLATION
-            listOf("напиши код", "программ", "код на ", "исправь код", "debug", "рефактор").any(value::contains) -> ModelTask.CODING
-            listOf("вспомни", "что ты помнишь", "моя память", "из памяти").any(value::contains) -> ModelTask.MEMORY
+            listOf("на фото", "на картинке", "что изображено", "посмотри изображение", "распознай картинку").any { value.contains(it) } -> ModelTask.VISION
+            listOf("переведи", "перевод", "translate", "translation").any { value.contains(it) } -> ModelTask.TRANSLATION
+            listOf("напиши код", "программ", "код на ", "исправь код", "debug", "рефактор").any { value.contains(it) } -> ModelTask.CODING
+            listOf("вспомни", "что ты помнишь", "моя память", "из памяти").any { value.contains(it) } -> ModelTask.MEMORY
             else -> ModelTask.GENERAL
         }
     }
