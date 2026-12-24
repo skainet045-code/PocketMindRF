@@ -25,7 +25,10 @@ data class ModelDispatch(
  */
 class LocalModelDispatcher(context: Context) {
     private val appContext = context.applicationContext
-    private val switchLock = Mutex()
+    // The JNI bridge owns one process-wide native context. Every dispatcher
+    // instance must therefore share the same lock, not just its own instance.
+    private val switchLock: Mutex
+        get() = nativeContextLock
 
     fun prepare(userText: String, basePrompt: String, visionContext: String? = null): ModelDispatch {
         val classifiedTask = ModelTaskRouter.classify(userText)
@@ -101,6 +104,7 @@ class LocalModelDispatcher(context: Context) {
     }
 
     companion object {
+        private val nativeContextLock = Mutex()
         @Volatile private var loadedPath: String? = null
 
         const val EMBEDDING_MODEL_FILE = "multilingual-e5-small-q8_0.gguf"
