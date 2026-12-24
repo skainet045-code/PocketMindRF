@@ -279,7 +279,7 @@ class ModelsActivity : ComponentActivity() {
         if (!::modelInventory.isInitialized) return
         modelInventory.removeAllViews()
         val folder = File(filesDir, "models")
-        val models = LocalModelCatalog.installed(folder.listFiles()?.toList().orEmpty())
+        val models = LocalModelCatalog.installedIn(folder, filesDir, cacheDir, File(cacheDir, "models"))
         val modelPreferences = getSharedPreferences("pocketmind_models", MODE_PRIVATE)
         val manualSelection = modelPreferences.getString("model_selection_mode", "auto") == "manual"
         val selected = if (manualSelection) modelPreferences.getString("selected_model_path", null)
@@ -455,7 +455,10 @@ class ModelsActivity : ComponentActivity() {
                         temporary.delete()
                     }
                     getSharedPreferences("pocketmind_models", MODE_PRIVATE)
-                        .edit().putString("selected_model_path", target.absolutePath).apply()
+                        .edit()
+                        .putString("selected_model_path", target.absolutePath)
+                        .putString("model_selection_mode", "manual")
+                        .apply()
                     target
                 }
             }.onSuccess { imported ->
@@ -473,7 +476,7 @@ class ModelsActivity : ComponentActivity() {
             preferences.getString("selected_model_path", null)?.let(::File)
         } else {
             val folder = File(filesDir, "models")
-            val installed = LocalModelCatalog.installed(folder.listFiles()?.toList().orEmpty())
+            val installed = LocalModelCatalog.installedIn(folder, filesDir, cacheDir, File(cacheDir, "models"))
             AdaptiveModelSelector.select(DeviceCapabilityProfiler.profile(this), installed).file
         } ?: return
         activateModelFile(selected)
