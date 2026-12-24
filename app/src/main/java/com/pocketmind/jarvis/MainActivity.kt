@@ -235,12 +235,12 @@ class MainActivity : ComponentActivity() {
 
     private fun reviewPlan(plan: AgentTaskPlan) {
         val summary = plan.steps.joinToString("\n") { step ->
-            "\${step.index + 1}. \${step.description}" +
+            "${step.index + 1}. ${step.description}" +
                 if (step.requiresConfirmation) " (потребуется отдельное подтверждение)" else ""
         }
         AlertDialog.Builder(this)
-            .setTitle("Проверка плана · \${plan.steps.size} шага")
-            .setMessage("Цель: \${plan.goal}\n\n$summary\n\nНи одно действие ещё не выполнено.")
+            .setTitle("Проверка плана · ${plan.steps.size} шага")
+            .setMessage("Цель: ${plan.goal}\n\n$summary\n\nНи одно действие ещё не выполнено.")
             .setPositiveButton("Проверить шаги") { _, _ ->
                 confirmPlanSteps(plan, 0, emptySet())
             }
@@ -252,7 +252,7 @@ class MainActivity : ComponentActivity() {
 
     private fun confirmPlanSteps(plan: AgentTaskPlan, index: Int, confirmedIds: Set<String>) {
         if (index >= plan.steps.size) {
-            if (plan.steps.any { it.call.name == "torch_on" } &&
+            if (plan.steps.any { it.call.name == "torch_on" || it.call.name == "torch_off" } &&
                 ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
             ) {
                 pendingPlan = plan
@@ -269,8 +269,8 @@ class MainActivity : ComponentActivity() {
             return
         }
         AlertDialog.Builder(this)
-            .setTitle("Подтвердить шаг \${index + 1}")
-            .setMessage("\${step.description}\n\nРазрешить именно это действие?")
+            .setTitle("Подтвердить шаг ${index + 1}")
+            .setMessage("${step.description}\n\nРазрешить именно это действие?")
             .setPositiveButton("Разрешить") { _, _ ->
                 confirmPlanSteps(plan, index + 1, confirmedIds + step.call.id)
             }
@@ -294,15 +294,15 @@ class MainActivity : ComponentActivity() {
             }
             result.results.forEach { executed ->
                 val line = if (executed.reply.accepted) {
-                    "Шаг \${executed.step.index + 1}: \${executed.reply.message}"
+                    "Шаг ${executed.step.index + 1}: ${executed.reply.message}"
                 } else {
-                    "Шаг \${executed.step.index + 1}: не выполнен — \${executed.reply.message}"
+                    "Шаг ${executed.step.index + 1}: не выполнен — ${executed.reply.message}"
                 }
                 appendTranscript("$line\n")
                 memory.append("assistant", line)
-                memory.learnFromResult("android_tool_\${executed.step.call.name}", executed.reply.message, executed.reply.accepted)
+                memory.learnFromResult("android_tool_${executed.step.call.name}", executed.reply.message, executed.reply.accepted)
             }
-            val ending = if (result.completed) "План завершён." else "План остановлен: \${result.stoppedReason}"
+            val ending = if (result.completed) "План завершён." else "План остановлен: ${result.stoppedReason}"
             appendTranscript("JARVIS: $ending\n\n")
             memory.append("assistant", ending)
             tts.speakQueued(ending)
