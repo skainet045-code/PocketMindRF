@@ -47,7 +47,7 @@ object LlamaBridge {
     private external fun nativeGenerate(prompt: String, maxTokens: Int, generationId: Long, callback: TokenCallback): String?
     private external fun nativeBeginGeneration(): Long
     private external fun nativeCancel(generationId: Long)
-    private external fun nativeClose()
+    private external fun nativeClose()\n    private external fun nativeChatTemplate(): ByteArray?
 
     suspend fun loadModel(file: File, contextSize: Int = 1024, threads: Int = 4, embeddingMode: Boolean = false) {
         requireNativeLibrary()
@@ -107,7 +107,7 @@ object LlamaBridge {
         requireNotNull(nativeEmbed(text)) { "Локальная модель не смогла построить embedding." }
     }
 
-    /** True only when System.loadLibrary completed successfully for this process. */
+    suspend fun chatTemplateMetadata(): String? = withContext(Dispatchers.IO) {\n        if (!loaded || embeddingMode) null else nativeChatTemplate()?.toString(Charsets.UTF_8)\n    }\n\n    /** True only when System.loadLibrary completed successfully for this process. */
     fun isNativeLibraryAvailable() = nativeLibraryLoaded
     fun nativeLibraryLoadError(): String? = nativeLoadError
     fun isLoaded() = loaded
