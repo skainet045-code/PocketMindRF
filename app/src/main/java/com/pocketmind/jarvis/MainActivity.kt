@@ -32,6 +32,8 @@ class MainActivity : Activity() {
     private lateinit var memory: MemoryStore
     private lateinit var tts: AssistantTts
     private lateinit var speech: VoskSpeechController
+    private lateinit var microphoneButton: Button
+    private var listening = false
     private val planner = AgentPlanner()
 
     private val microphonePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -62,7 +64,9 @@ class MainActivity : Activity() {
                 text = "Отправить"; setOnClickListener { sendMessage() }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(Button(this@MainActivity).apply {
-                text = "Микрофон"; setOnClickListener { requestMicrophone() }
+                text = "Слушать"
+                microphoneButton = this
+                setOnClickListener { requestMicrophone() }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(Button(this@MainActivity).apply {
                 text = "Модели"; setOnClickListener { startActivity(Intent(this@MainActivity, ModelsActivity::class.java)) }
@@ -100,9 +104,13 @@ class MainActivity : Activity() {
     }
 
     private fun requestMicrophone() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+        if (listening) {
+            stopRecognition()
+        } else if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             startRecognition()
-        else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+            microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
     }
 
     private fun startRecognition() {
@@ -111,10 +119,21 @@ class MainActivity : Activity() {
                 withContext(Dispatchers.IO) {
                     speech.start(
                         onText = { text, partial -> runOnUiThread { if (!partial) promptInput.setText(text) } },
-                        onError = { message -> runOnUiThread { toast(message) } }
+                        onError = { message -> runOnUiThread { toast(message); stopRecognition() } }
                     )
                 }
+                listening = true
+                microphoneButton.text = "Остановить"
+                toast("Vosk слушает. Нажмите «Остановить», чтобы завершить запись.")
             }.onFailure { toast(it.message ?: "Не удалось запустить Vosk.") }
+        }
+    }
+
+    private fun stopRecognition() {
+        lifecycleScope.launch(Dispatchers.IO) {
+            speech.stop()
+            listening = false
+            runOnUiThread { microphoneButton.text = "Слушать" }
         }
     }
 
@@ -129,6 +148,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         speech.stop()
+        listening = false
         tts.shutdown()
         super.onDestroy()
     }
