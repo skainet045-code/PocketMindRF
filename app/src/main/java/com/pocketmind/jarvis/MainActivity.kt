@@ -16,6 +16,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.pocketmind.jarvis.agent.AgentPlanner
+import com.pocketmind.jarvis.agent.Readiness
+import com.pocketmind.jarvis.agent.RuntimeReadiness
+import com.pocketmind.jarvis.agent.SelfAwareness
+import com.pocketmind.jarvis.agent.ToolRegistry
 import com.pocketmind.jarvis.llm.LlamaBridge
 import com.pocketmind.jarvis.memory.MemoryStore
 import com.pocketmind.jarvis.memory.RememberCommandParser
@@ -32,6 +36,7 @@ import java.io.File
 
 class MainActivity : ComponentActivity() {
     private lateinit var transcript: TextView
+    private lateinit var diagnosticsView: TextView
     private lateinit var promptInput: EditText
     private lateinit var memory: MemoryStore
     private lateinit var tts: AssistantTts
@@ -54,6 +59,8 @@ class MainActivity : ComponentActivity() {
 
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 32, 20, 20) }
         root.addView(TextView(this).apply { text = "PocketMind JARVIS · локальный режим"; textSize = 21f })
+        diagnosticsView = TextView(this).apply { textSize = 12f; setPadding(4, 8, 4, 8); text = "Самодиагностика: нажмите «Состояние»." }
+        root.addView(diagnosticsView)
         val scroll = ScrollView(this)
         transcript = TextView(this).apply {
             textSize = 16f
@@ -86,8 +93,24 @@ class MainActivity : ComponentActivity() {
             addView(Button(this@MainActivity).apply {
                 text = "Модели"; setOnClickListener { startActivity(Intent(this@MainActivity, ModelsActivity::class.java)) }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(Button(this@MainActivity).apply {
+                text = "Состояние"; setOnClickListener { refreshSelfAwareness() }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         })
         setContentView(root)
+        refreshSelfAwareness()
+    }
+
+    private fun refreshSelfAwareness() {
+        val modelLoaded = runCatching { LlamaBridge.isLoaded() }.getOrDefault(false)
+        val runtime = RuntimeReadiness(
+            localModel = if (modelLoaded) Readiness.READY else Readiness.UNAVAILABLE,
+            nativeInference = if (modelLoaded) Readiness.READY else Readiness.UNAVAILABLE,
+            speechRecognition = if (speech.isModelAvailable) Readiness.READY else Readiness.UNAVAILABLE,
+            speechOutput = if (tts.isReady) Readiness.READY else Readiness.UNAVAILABLE,
+            cameraOcr = Readiness.UNAVAILABLE
+        )
+        diagnosticsView.text = SelfAwareness(ToolRegistry()).assess(runtime).describe()
     }
 
     private fun sendMessage() {
