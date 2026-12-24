@@ -169,7 +169,7 @@ class MainActivity : ComponentActivity() {
             speechRecognition = if (speech.isModelAvailable) Readiness.READY else Readiness.UNAVAILABLE,
             speechListening = speech.isListening,
             speechOutput = if (tts.isReady) Readiness.READY else Readiness.UNAVAILABLE,
-            cameraOcr = Readiness.UNAVAILABLE
+            cameraOcr = Readiness.READY
         )
         diagnosticsView.text = SelfAwareness(ToolRegistry()).assess(runtime, lastToolReply).describe()
     }
