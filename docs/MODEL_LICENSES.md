@@ -21,3 +21,16 @@ The user is responsible for reviewing and complying with the model license befor
 - Model: `vosk-model-small-ru-0.22`
 - SHA-256 of archive: `961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4`
 - The downloader verifies the archive digest before extraction.
+
+## multilingual-e5-small (Q8_0) — optional semantic memory
+
+- Original model: https://huggingface.co/intfloat/multilingual-e5-small
+- GGUF conversion: https://huggingface.co/chris-cr/multilingual-e5-gguf
+- Pinned conversion revision: `19c01d958e835bc2acb2f71a3670c2a568337a5d`
+- File: `multilingual-e5-small-q8_0.gguf` (about 132 MB)
+- SHA-256: `0c8121ff78e59b264eff9e4744898d1f870e10387acbacc68a2ba0124a220635`
+- License: MIT, as declared by the upstream model and conversion repository.
+
+The conversion repository reports that the Q8_0 vectors closely match the original multilingual E5 model. E5 uses the prefixes `query: ` for searches and `passage: ` for stored memories. The embedding model is downloaded only after an explicit user action, stored in the app-private models directory, and verified by SHA-256. It is not included in the APK. The encoder temporarily replaces the chat model in the single llama.cpp context; the chat model is reloaded for response generation. The model has 384-dimensional vectors and a 512-token input limit.
+
+The conversion is community-produced, not an official release from intfloat. Review both the upstream model card and conversion repository before redistribution.
