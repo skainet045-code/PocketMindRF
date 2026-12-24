@@ -28,10 +28,10 @@ The model is downloaded only after an explicit user action and verified against 
 
 ## Google Gemma 2 2B IT (Q4_K_M)
 
-- Source: https://huggingface.co/mlabonne/gemma-2b-it-GGUF
-- Pinned repository revision: `46cf0c3`
-- File: `gemma-2b-it.Q4_K_M.gguf` (about 1.5 GB)
-- SHA-256: `11f99945ab88ae228a0419fd237dda9c7f8edc25225eb4cb63f96b4e6d9b8284`
+- Source: https://huggingface.co/bartowski/gemma-2-2b-it-GGUF
+- Pinned repository revision: `855f67caed130e1befc571b52bd181be2e858883`
+- File: `gemma-2-2b-it-Q4_K_M.gguf` (about 1.71 GB)
+- SHA-256: `e0aee85060f168f0f2d8473d7ea41ce2f3230c1bc1374847505ea599288a7787`
 - License: [Google Gemma Terms of Use](https://ai.google.dev/gemma/terms).
 
 This is Gemma 2 2B, not Gemma 3 2B. The user must review and accept the Gemma terms before downloading. The model is not bundled in the APK and is SHA-256 verified after download.
