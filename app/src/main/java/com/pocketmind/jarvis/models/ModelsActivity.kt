@@ -64,6 +64,9 @@ class ModelsActivity : ComponentActivity() {
         })
         layout.addView(TextView(this).apply { text = "Qwen2.5 3B Instruct · Q4_K_M · около 1,9 ГБ" })
         layout.addView(TextView(this).apply {
+            text = "Скорость на Helio G99: умеренная, ответы будут медленнее, чем у Qwen 1.5B. На флагманах с большим объёмом RAM и большим числом ядер модель раскроется лучше."
+        })
+        layout.addView(TextView(this).apply {
             text = "Лицензия Qwen Research: разрешено некоммерческое использование. Для коммерческого использования нужна отдельная лицензия Alibaba Cloud."
         })
         layout.addView(Button(this).apply {
