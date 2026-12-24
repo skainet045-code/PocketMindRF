@@ -3,6 +3,7 @@ package com.pocketmind.jarvis.models
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.CancellationException
 import java.io.File
 
 class ModelDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -13,6 +14,8 @@ class ModelDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
         applicationContext.getSharedPreferences("pocketmind_models", Context.MODE_PRIVATE)
             .edit().putString("selected_model_path", model.absolutePath).apply()
         Result.success()
+    } catch (error: CancellationException) {
+        throw error
     } catch (error: Exception) {
         if (runAttemptCount < 3) Result.retry() else Result.failure()
     }
