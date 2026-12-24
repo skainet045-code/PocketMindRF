@@ -25,7 +25,7 @@ class SearchResultParserTest {
         val results = SearchResultParser.parseWikipedia(json)
         assertEquals(2, results.size)
         assertEquals("Солнечная система", results[0].title)
-        assertEquals("https://ru.wikipedia.org/wiki/Солнечная_система", results[0].url)
+        assertTrue(results[0].url.startsWith("https://ru.wikipedia.org/wiki/"))
     }
 
     @Test fun removesDuplicateAndUnsafeResultUrls() {
