@@ -21,6 +21,7 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.workDataOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -102,6 +103,7 @@ class ModelsActivity : ComponentActivity() {
                 status.text = "Локальная модель Qwen удалена."
             }
         })
+        addRecommendedModels(layout)
         layout.addView(Button(this).apply {
             text = "Импортировать .gguf с телефона"
             setOnClickListener { modelPicker.launch(arrayOf("application/octet-stream", "*/*")) }
@@ -313,6 +315,49 @@ class ModelsActivity : ComponentActivity() {
         }
     }
 
+    private fun addRecommendedModels(layout: LinearLayout) {
+        layout.addView(TextView(this).apply {
+            text = "Рекомендуемые локальные модели · загрузка без ИИ-API"
+            textSize = 17f
+        })
+        RecommendedModelCatalog.all
+            .filterNot { it.id == ModelDownloadWorker.DEFAULT_MODEL_ID }
+            .forEach { model ->
+                val sizeGb = model.sizeBytes.toDouble() / (1024.0 * 1024.0 * 1024.0)
+                layout.addView(TextView(this).apply {
+                    text = "${model.title} · около ${String.format(java.util.Locale.ROOT, "%.2f", sizeGb)} ГБ\nЛицензия: ${model.license}\n${model.deviceGuidance}"
+                    setPadding(0, 12, 0, 4)
+                })
+                layout.addView(Button(this).apply {
+                    text = "Открыть лицензию / условия"
+                    setOnClickListener {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(model.licenseUrl)))
+                    }
+                })
+                val requiresGemmaConsent = model.license.startsWith("Gemma")
+                val consent = CheckBox(this).apply {
+                    text = if (requiresGemmaConsent) "Я ознакомился с условиями Google Gemma и принимаю их." else "Я ознакомился с лицензией модели."
+                    isChecked = !requiresGemmaConsent
+                }
+                layout.addView(consent)
+                layout.addView(Button(this).apply {
+                    text = "Скачать ${model.title}"
+                    isEnabled = consent.isChecked
+                    consent.setOnCheckedChangeListener { _, checked -> isEnabled = checked }
+                    setOnClickListener {
+                        if (!consent.isChecked) return@setOnClickListener
+                        val workName = "pocketmind-model-${model.id}"
+                        val request = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
+                            .setInputData(workDataOf(ModelDownloadWorker.INPUT_MODEL_ID to model.id))
+                            .setConstraints(networkConstraints())
+                            .build()
+                        enqueue(workName, request)
+                        observe(workName, qwenProgress)
+                    }
+                })
+            }
+    }
+
     private fun networkConstraints() =
         Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
@@ -325,7 +370,7 @@ class ModelsActivity : ComponentActivity() {
         workManager.getWorkInfosForUniqueWorkLiveData(name).observe(this) { infos ->
             val info = infos.firstOrNull() ?: return@observe
             progress.progress = info.progress.getInt("progress", if (info.state == WorkInfo.State.SUCCEEDED) 100 else 0)
-            if (info.state == WorkInfo.State.SUCCEEDED && name == ModelDownloadWorker.UNIQUE_WORK) {
+            if (info.state == WorkInfo.State.SUCCEEDED && (name == ModelDownloadWorker.UNIQUE_WORK || name.startsWith("pocketmind-model-"))) {
                 refreshModelInventory()
                 activateSelectedModel()
             }
