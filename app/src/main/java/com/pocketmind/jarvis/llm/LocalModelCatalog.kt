@@ -22,6 +22,10 @@ object LocalModelCatalog {
         .distinctBy { it.absoluteFile.normalize().path }
         .sortedBy { it.name.lowercase() }
 
+    /** Finds user-downloaded GGUF files in the app's private storage locations. */
+    fun installedIn(vararg directories: File): List<File> =
+        installed(directories.flatMap { directory -> directory.listFiles()?.toList().orEmpty() })
+
     fun resolve(task: ModelTask, files: List<File>, selectedPath: String?): LocalModelChoice {
         val available = installed(files)
         if (task == ModelTask.VISION) {
