@@ -72,7 +72,7 @@ class ModelsActivity : ComponentActivity() {
         }
         layout.addView(qwenLicenseAccepted)
         layout.addView(Button(this).apply {
-            text = "Скачать Qwen GGUF"
+            text = "Скачать Qwen 2.5 3B (Русский, ~1.9 ГБ)"
             isEnabled = false
             qwenLicenseAccepted.setOnCheckedChangeListener { _, checked -> isEnabled = checked }
             setOnClickListener {
@@ -100,18 +100,34 @@ class ModelsActivity : ComponentActivity() {
             }
         })
         layout.addView(Button(this).apply {
-            text = "Выбрать локальный .gguf"
-            setOnClickListener { modelPicker.launch(arrayOf("*/*")) }
+            text = "Импортировать .gguf с телефона"
+            setOnClickListener { modelPicker.launch(arrayOf("application/octet-stream", "*/*")) }
         })
         layout.addView(TextView(this).apply {
             text = "Установленные локальные модели · перед импортом проверьте лицензию выбранных весов; приложение не подтверждает права на сторонние GGUF"
         })
         modelInventory = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         layout.addView(modelInventory)
+        layout.addView(TextView(this).apply { text = "Русский OCR · Tesseract tessdata_fast · около 4 МБ" })
+        layout.addView(Button(this).apply {
+            text = "Скачать русскую OCR-модель"
+            setOnClickListener {
+                enqueue(RussianOcrModelDownloadWorker.UNIQUE_WORK,
+                    OneTimeWorkRequestBuilder<RussianOcrModelDownloadWorker>().setConstraints(networkConstraints()).build())
+            }
+        })
+        layout.addView(Button(this).apply {
+            text = "Удалить русскую OCR-модель"
+            setOnClickListener {
+                workManager.cancelUniqueWork(RussianOcrModelDownloadWorker.UNIQUE_WORK)
+                File(filesDir, "tesseract/tessdata/rus.traineddata").delete()
+                status.text = "Русская OCR-модель удалена."
+            }
+        })
         layout.addView(TextView(this).apply { text = "Vosk · русская офлайн-модель · около 46 МБ" })
         layout.addView(voskProgress, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         layout.addView(Button(this).apply {
-            text = "Скачать Vosk русский"
+            text = "Скачать русскую голосовую модель Vosk (~45 МБ)"
             setOnClickListener {
                 enqueue(VoskModelDownloadWorker.UNIQUE_WORK, OneTimeWorkRequestBuilder<VoskModelDownloadWorker>()
                     .setConstraints(networkConstraints()).build())
@@ -306,6 +322,7 @@ class ModelsActivity : ComponentActivity() {
             progress.progress = info.progress.getInt("progress", if (info.state == WorkInfo.State.SUCCEEDED) 100 else 0)
             if (info.state == WorkInfo.State.SUCCEEDED && name == ModelDownloadWorker.UNIQUE_WORK) {
                 refreshModelInventory()
+                activateSelectedModel()
             }
             if (name == EmbeddingModelDownloadWorker.UNIQUE_WORK &&
                 (info.state == WorkInfo.State.SUCCEEDED || info.state == WorkInfo.State.FAILED ||
@@ -352,11 +369,33 @@ class ModelsActivity : ComponentActivity() {
                     }
                     getSharedPreferences("pocketmind_models", MODE_PRIVATE)
                         .edit().putString("selected_model_path", target.absolutePath).apply()
+                    target
+                }
+            }.onSuccess { imported ->
+                status.text = "GGUF импортирован. Загружаю модель в нативный движок…"
+                refreshModelInventory()
+                activateModelFile(imported)
+            }.onFailure { status.text = "Ошибка импорта: ${it.message}" }
+        }
+    }
+
+    private fun activateSelectedModel() {
+        val selected = getSharedPreferences("pocketmind_models", MODE_PRIVATE)
+            .getString("selected_model_path", null) ?: return
+        activateModelFile(File(selected))
+    }
+
+    private fun activateModelFile(file: File) {
+        lifecycleScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    LocalModelDispatcher(this@ModelsActivity).activateModel(file)
                 }
             }.onSuccess {
-                status.text = "GGUF импортирован и выбран."
-                refreshModelInventory()
-            }.onFailure { status.text = "Ошибка импорта: ${it.message}" }
+                status.text = "Модель активирована в локальном движке: ${file.name}"
+            }.onFailure {
+                status.text = "GGUF сохранена и выбрана, но не загружена в RAM: ${it.message}"
+            }
         }
     }
 
