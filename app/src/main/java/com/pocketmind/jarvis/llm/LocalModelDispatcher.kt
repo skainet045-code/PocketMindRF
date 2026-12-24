@@ -27,7 +27,7 @@ class LocalModelDispatcher(context: Context) {
     private val switchLock = Mutex()
 
     fun prepare(userText: String, basePrompt: String): ModelDispatch {
-        val task = classify(userText)
+        val task = ModelTaskRouter.classify(userText)
         if (task == ModelTask.VISION) {
             return ModelDispatch(
                 task, null, basePrompt,
@@ -69,18 +69,6 @@ class LocalModelDispatcher(context: Context) {
         }
     }
 
-    private fun classify(text: String): ModelTask {
-        val value = text.lowercase()
-        return when {
-            listOf("на фото", "на картинке", "что изображено", "посмотри изображение", "распознай картинку")
-                .any(value::contains) -> ModelTask.VISION
-            listOf("переведи", "перевод", "translate", "translation").any(value::contains) -> ModelTask.TRANSLATION
-            listOf("напиши код", "программ", "код на ", "исправь код", "debug", "рефактор").any(value::contains) -> ModelTask.CODING
-            listOf("вспомни", "что ты помнишь", "моя память", "из памяти").any(value::contains) -> ModelTask.MEMORY
-            else -> ModelTask.GENERAL
-        }
-    }
-
     private fun specialize(prompt: String, task: ModelTask): String {
         val instruction = when (task) {
             ModelTask.TRANSLATION -> "ПРОФИЛЬ ПЕРЕВОДА: переведи запрошенный текст, сохрани смысл, тон, имена и форматирование. Не добавляй комментарии, если их не просили."
@@ -97,5 +85,18 @@ class LocalModelDispatcher(context: Context) {
         @Volatile private var loadedPath: String? = null
 
         fun clearLoadedPath() { loadedPath = null }
+    }
+}
+
+object ModelTaskRouter {
+    fun classify(text: String): ModelTask {
+        val value = text.lowercase()
+        return when {
+            listOf("на фото", "на картинке", "что изображено", "посмотри изображение", "распознай картинку").any(value::contains) -> ModelTask.VISION
+            listOf("переведи", "перевод", "translate", "translation").any(value::contains) -> ModelTask.TRANSLATION
+            listOf("напиши код", "программ", "код на ", "исправь код", "debug", "рефактор").any(value::contains) -> ModelTask.CODING
+            listOf("вспомни", "что ты помнишь", "моя память", "из памяти").any(value::contains) -> ModelTask.MEMORY
+            else -> ModelTask.GENERAL
+        }
     }
 }
