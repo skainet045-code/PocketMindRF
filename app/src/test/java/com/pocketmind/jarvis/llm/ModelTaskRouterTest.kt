@@ -16,6 +16,10 @@ class ModelTaskRouterTest {
         assertEquals(ModelTask.MEMORY, ModelTaskRouter.classify("Что ты помнишь из памяти?"))
     }
 
+    @Test fun translationIntentTakesPriorityForTextInAnImage() {
+        assertEquals(ModelTask.TRANSLATION, ModelTaskRouter.classify("Переведи текст на фото на английский"))
+    }
+
     @Test fun routesImageRequestsToVisionGate() {
         assertEquals(ModelTask.VISION, ModelTaskRouter.classify("Что изображено на фото?"))
     }
