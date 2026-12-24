@@ -2,6 +2,7 @@ package com.pocketmind.jarvis.models
 
 import androidx.activity.ComponentActivity
 import android.net.Uri
+import android.content.Intent
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.view.ViewGroup
@@ -40,6 +41,15 @@ class ModelsActivity : ComponentActivity() {
         voskProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
         layout.addView(status)
         layout.addView(TextView(this).apply { text = "Qwen2.5 3B Instruct · Q4_K_M · около 2,1 ГБ" })
+        layout.addView(TextView(this).apply {
+            text = "Лицензия Qwen Research: разрешено некоммерческое использование. Для коммерческого использования нужна отдельная лицензия Alibaba Cloud."
+        })
+        layout.addView(Button(this).apply {
+            text = "Открыть лицензию Qwen"
+            setOnClickListener {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/blob/main/LICENSE")))
+            }
+        })
         layout.addView(qwenProgress, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         layout.addView(Button(this).apply {
             text = "Скачать Qwen GGUF"
