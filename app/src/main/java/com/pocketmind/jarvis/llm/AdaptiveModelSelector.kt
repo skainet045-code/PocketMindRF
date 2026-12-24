@@ -116,7 +116,7 @@ object AdaptiveModelSelector {
     }
 
     private fun estimatedBytes(file: File, contextTokens: Int): Long =
-        (file.length() * 1.35).toLong() + contextTokens.toLong() * 64L * 1024L + 192L * MB
+        (file.length() * 1.20).toLong() + contextTokens.toLong() * 48L * 1024L + 96L * MB
 
     private const val MB = 1024L * 1024L
     private const val GB = 1024L * MB
