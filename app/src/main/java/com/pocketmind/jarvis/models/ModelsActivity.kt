@@ -68,10 +68,7 @@ class ModelsActivity : Activity() {
     }
 
     private fun enqueue(name: String, request: OneTimeWorkRequest) {
-        val connectedRequest = OneTimeWorkRequest.Builder(request.workerClass)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .build()
-        workManager.enqueueUniqueWork(name, ExistingWorkPolicy.KEEP, connectedRequest)
+        workManager.enqueueUniqueWork(name, ExistingWorkPolicy.KEEP, request)
         status.text = "Загрузка поставлена в очередь."
     }
 
