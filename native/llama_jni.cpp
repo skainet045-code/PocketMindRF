@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <android/log.h>
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <mutex>
 #include <string>
@@ -14,6 +15,7 @@ constexpr int32_t MAX_PROMPT_TOKENS = 3584;
 constexpr int32_t MAX_BATCH_TOKENS = 512;
 constexpr int32_t MAX_GENERATION_TOKENS = 512;
 std::mutex g_mutex;
+std::atomic<bool> g_cancel_requested{false};
 llama_model *g_model = nullptr;
 llama_context *g_context = nullptr;
 llama_sampler *g_sampler = nullptr;
@@ -111,6 +113,7 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
         JNIEnv *env, jobject, jstring java_prompt, jint max_tokens, jobject callback) {
     std::lock_guard<std::mutex> lock(g_mutex);
+    g_cancel_requested.store(false, std::memory_order_relaxed);
     if (!g_model || !g_context || !g_sampler) return fail(env, "Load a GGUF model first.");
     const std::string prompt = from_java(env, java_prompt);
     if (prompt.empty()) return fail(env, "Prompt is empty.");
@@ -141,6 +144,7 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
     llama_sampler_reset(g_sampler);
 
     for (int32_t offset = 0; offset < count; offset += MAX_BATCH_TOKENS) {
+        if (g_cancel_requested.load(std::memory_order_relaxed)) return nullptr;
         const int32_t chunk = std::min(MAX_BATCH_TOKENS, count - offset);
         llama_batch batch = llama_batch_get_one(tokens.data() + offset, chunk);
         if (llama_decode(g_context, batch) != 0)
@@ -151,6 +155,7 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
     char piece[1024];
     std::string pending_utf8;
     for (int32_t i = 0; i < limit; ++i) {
+        if (g_cancel_requested.load(std::memory_order_relaxed)) return nullptr;
         const llama_token token = llama_sampler_sample(g_sampler, g_context, -1);
         llama_sampler_accept(g_sampler, token);
         if (llama_vocab_is_eog(vocab, token)) break;
@@ -183,6 +188,11 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
             return fail(env, "Token callback raised an exception.");
     }
     return nullptr;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeCancel(JNIEnv *, jobject) {
+    g_cancel_requested.store(true, std::memory_order_relaxed);
 }
 
 extern "C" JNIEXPORT void JNICALL
