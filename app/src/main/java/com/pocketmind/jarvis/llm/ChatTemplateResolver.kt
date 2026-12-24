@@ -50,12 +50,12 @@ object ChatTemplateResolver {
 
     fun ensureChatMl(prompt: String): String {
         val marker = "<|im_start|>"
-        val systemPrefix = "<|im_start|>system\\n"
+        val systemPrefix = "<|im_start|>system\n"
         val defaultSystem = "Ты — Джарвис, полезный ИИ-помощник. Отвечай кратко и по-русски."
         val firstMessage = prompt.indexOf(marker)
         if (firstMessage < 0) {
-            return systemPrefix + defaultSystem + "<|im_end|>\\n" +
-                "<|im_start|>user\\n$prompt<|im_end|>\\n<|im_start|>assistant\\n"
+            return systemPrefix + defaultSystem + "<|im_end|>\n" +
+                "<|im_start|>user\n$prompt<|im_end|>\n<|im_start|>assistant\n"
         }
         val preamble = prompt.substring(0, firstMessage).trim()
         val transcript = prompt.substring(firstMessage)
@@ -66,12 +66,12 @@ object ChatTemplateResolver {
                 val systemParts = listOf(defaultSystem, preamble, existingSystem)
                     .filter { it.isNotBlank() }
                     .distinct()
-                return systemPrefix + systemParts.joinToString("\\n\\n") +
+                return systemPrefix + systemParts.joinToString("\n\n") +
                     transcript.substring(systemEnd)
             }
         }
         val systemText = preamble.ifBlank { defaultSystem }
-        return systemPrefix + systemText + "<|im_end|>\\n" + transcript
+        return systemPrefix + systemText + "<|im_end|>\n" + transcript
     }
 
     /**
