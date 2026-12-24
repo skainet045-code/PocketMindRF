@@ -40,6 +40,7 @@ import com.pocketmind.jarvis.agent.RuntimeReadiness
 import com.pocketmind.jarvis.agent.SelfAwareness
 import com.pocketmind.jarvis.agent.ToolRegistry
 import com.pocketmind.jarvis.llm.LlamaBridge
+import com.pocketmind.jarvis.llm.GenerationEvent
 import com.pocketmind.jarvis.llm.LocalModelDispatcher
 import com.pocketmind.jarvis.memory.MemoryStore
 import com.pocketmind.jarvis.memory.RememberCommandParser
@@ -49,10 +50,12 @@ import com.pocketmind.jarvis.vision.LocalVisionAnalyzer
 import com.pocketmind.jarvis.voice.AssistantTts
 import com.pocketmind.jarvis.voice.VoskSpeechController
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.io.File
 
 class MainActivity : ComponentActivity() {
@@ -328,6 +331,8 @@ class MainActivity : ComponentActivity() {
         generationJob = lifecycleScope.launch {
             stopGenerationButton.isEnabled = true
             stopGenerationButton.text = "■"
+            val answer = StringBuilder()
+            var generationStatus = "Обработка запроса... (0 ток/с)"
             try {
                 val queryEmbedding = if (memory.hasSemanticMemories()) {
                     tryEmbed(userText, "query: ")
@@ -343,13 +348,27 @@ class MainActivity : ComponentActivity() {
                 }
                 appendTranscript("[Диспетчер: ${dispatch.task.name.lowercase()} · ${dispatch.note}]\n")
                 runOnUiThread { refreshSelfAwareness() }
-                val answer = StringBuilder()
                 val sentenceChunker = SentenceChunker()
                 appendTranscript("JARVIS: ")
-                modelDispatcher.generate(dispatch, 256).collect { token ->
-                    answer.append(token)
-                    appendTranscript(token)
-                    sentenceChunker.append(token).forEach { tts.speakQueued(it) }
+                activeBubble?.text = generationStatus
+                withTimeout(60_000L) {
+                    modelDispatcher.generate(dispatch, 256).collect { event ->
+                        when (event) {
+                            is GenerationEvent.Status -> {
+                                generationStatus = event.message
+                                activeBubble?.text = if (answer.isEmpty()) generationStatus
+                                    else answer.toString() + "\n\n" + generationStatus
+                            }
+                            is GenerationEvent.Token -> {
+                                answer.append(event.text)
+                                activeBubble?.text = answer.toString() + "\n\n" + generationStatus
+                                sentenceChunker.append(event.text).forEach { tts.speakQueued(it) }
+                            }
+                        }
+                    }
+                }
+                activeBubble?.text = answer.toString().ifBlank {
+                    "Модель завершила генерацию, не вернув ни одного токена. Проверьте GGUF и журнал PocketMindLLM."
                 }
                 sentenceChunker.finish().takeIf { it.isNotBlank() }?.let { tts.speakQueued(it) }
                 val reflection = ResponseReflector().reflect(userText, answer.toString())
@@ -360,11 +379,19 @@ class MainActivity : ComponentActivity() {
                 memory.append("assistant", answer.toString())
                 memory.learnFromResult("local_llm_reply", "Generated ${answer.length} characters", answer.isNotBlank())
 
+            } catch (timeout: TimeoutCancellationException) {
+                activeBubble?.text = if (answer.isEmpty()) {
+                    "Ошибка: превышено время ожидания 60 секунд. Модель не выдала первый токен; проверьте размер GGUF и свободную память."
+                } else {
+                    answer.toString() + "\n\nОшибка: генерация превысила лимит 60 секунд."
+                }
             } catch (cancelled: CancellationException) {
                 appendTranscript("\n[Генерация остановлена]\n\n")
                 throw cancelled
             } catch (error: Exception) {
-                appendTranscript("\nОшибка: ${error.message}\n\n")
+                activeBubble?.text = if (answer.isEmpty()) "Ошибка генерации: " + error.message
+                    else answer.toString() + "\n\nОшибка: " + error.message
+
             } finally {
                 stopGenerationButton.isEnabled = true
                 stopGenerationButton.text = "➤"
