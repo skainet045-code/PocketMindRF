@@ -40,7 +40,7 @@ class EmbeddingModelDownloadWorker(context: Context, params: WorkerParameters) :
     companion object {
         const val UNIQUE_WORK = "pocketmind-e5-small-download"
         const val MODEL_FILE = "multilingual-e5-small-q8_0.gguf"
-        const val MODEL_URL = "https://huggingface.co/chris-cr/multilingual-e5-gguf/resolve/19c01d9/multilingual-e5-small-q8_0.gguf?download=true"
+        const val MODEL_URL = "https://huggingface.co/chris-cr/multilingual-e5-gguf/resolve/19c01d958e835bc2acb2f71a3670c2a568337a5d/multilingual-e5-small-q8_0.gguf?download=true"
         const val EXPECTED_SHA256 = "0c8121ff78e59b264eff9e4744898d1f870e10387acbacc68a2ba0124a220635"
     }
 }
