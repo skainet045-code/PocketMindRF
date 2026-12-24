@@ -99,7 +99,7 @@ jstring fail(JNIEnv *env, const char *message) { return to_java(env, message); }
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeLoadModel(
-        JNIEnv *env, jobject, jstring model_path, jint context_size, jint threads, jboolean embedding_mode) {
+        JNIEnv *env, jobject, jstring model_path, jint context_size, jint threads, jint batch_threads, jint batch_tokens, jint ubatch_tokens, jboolean embedding_mode) {
     std::lock_guard<std::mutex> lock(g_mutex);
     release_model();
     const std::string path = from_java(env, model_path);
@@ -118,10 +118,10 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeLoadModel(
     }
     llama_context_params params = llama_context_default_params();
     params.n_ctx = static_cast<uint32_t>(std::clamp(context_size, 512, CONTEXT_TOKENS));
-    params.n_batch = MAX_BATCH_TOKENS;
-    params.n_ubatch = MAX_BATCH_TOKENS;
+    params.n_batch = static_cast<uint32_t>(std::clamp(batch_tokens, 64, 1024));
+    params.n_ubatch = static_cast<uint32_t>(std::clamp(ubatch_tokens, 64, static_cast<int32_t>(std::min<uint32_t>(512, params.n_batch))));
     params.n_threads = std::clamp(threads, 1, 8);
-    params.n_threads_batch = params.n_threads;
+    params.n_threads_batch = std::clamp(batch_threads, 1, 8);
     params.embeddings = g_embedding_mode;
     if (g_embedding_mode) {
         params.pooling_type = LLAMA_POOLING_TYPE_MEAN;
