@@ -15,7 +15,25 @@ fun interface TokenCallback { fun onToken(token: String) }
 object LlamaBridge {
     @Volatile private var loaded = false
     @Volatile private var embeddingMode = false
-    init { System.loadLibrary("pocketmind_llama") }
+    @Volatile private var nativeLoadError: String? = null
+    @Volatile private var nativeLibraryLoaded = false
+
+    init {
+        try {
+            System.loadLibrary("pocketmind_llama")
+            nativeLibraryLoaded = true
+        } catch (error: UnsatisfiedLinkError) {
+            nativeLoadError = error.message ?: "UnsatisfiedLinkError"
+        } catch (error: SecurityException) {
+            nativeLoadError = error.message ?: "SecurityException"
+        }
+    }
+
+    private fun requireNativeLibrary() {
+        check(nativeLibraryLoaded) {
+            "Не удалось загрузить libpocketmind_llama.so: ${nativeLoadError ?: "библиотека недоступна для ABI устройства"}"
+        }
+    }
 
     private external fun nativeLoadModel(path: String, contextSize: Int, threads: Int, embeddingMode: Boolean): String?
     private external fun nativeEmbed(text: String): FloatArray?
@@ -25,6 +43,7 @@ object LlamaBridge {
     private external fun nativeClose()
 
     suspend fun loadModel(file: File, contextSize: Int = 4096, threads: Int = 4, embeddingMode: Boolean = false) {
+        requireNativeLibrary()
         require(file.isFile && file.extension.equals("gguf", true)) { "Выберите существующий файл GGUF." }
         withContext(Dispatchers.IO) {
             loaded = false
@@ -36,6 +55,7 @@ object LlamaBridge {
     }
 
     fun generate(prompt: String, maxTokens: Int = 256): Flow<String> = callbackFlow {
+        requireNativeLibrary()
         check(loaded && !embeddingMode) { "Сначала загрузите языковую GGUF-модель." }
         require(prompt.isNotBlank()) { "Запрос пуст." }
         // Reset cancellation before the worker starts, so an immediate Stop cannot be lost.
@@ -58,14 +78,16 @@ object LlamaBridge {
     }.buffer(Channel.UNLIMITED)
 
     suspend fun embed(text: String): FloatArray = withContext(Dispatchers.IO) {
+        requireNativeLibrary()
         check(loaded && embeddingMode) { "Сначала загрузите embedding GGUF-модель." }
         require(text.isNotBlank()) { "Текст для векторизации пуст." }
         require(text.length <= 4000) { "Текст для векторизации слишком длинный." }
         requireNotNull(nativeEmbed(text)) { "Локальная модель не смогла построить embedding." }
     }
 
-    /** True only after the JNI shared library's static load completed successfully. */
-    fun isNativeLibraryAvailable() = true
+    /** True only when System.loadLibrary completed successfully for this process. */
+    fun isNativeLibraryAvailable() = nativeLibraryLoaded
+    fun nativeLibraryLoadError(): String? = nativeLoadError
     fun isLoaded() = loaded
     fun isEmbeddingModelLoaded() = loaded && embeddingMode
     suspend fun close() = withContext(Dispatchers.IO) {
