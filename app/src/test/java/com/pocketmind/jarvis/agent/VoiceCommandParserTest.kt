@@ -47,6 +47,7 @@ class VoiceCommandParserTest {
         assertEquals("navigate", VoiceCommandParser.parse("Построй маршрут до Красной площади")?.name)
         assertEquals("read_notifications", VoiceCommandParser.parse("Прочитай уведомления")?.name)
         assertEquals("launch_app", VoiceCommandParser.parse("Открой карты")?.name)
+        assertEquals("WhatsApp", VoiceCommandParser.parse("Открой приложение WhatsApp")?.arguments?.get("app_name"))
     }
 
     @Test
