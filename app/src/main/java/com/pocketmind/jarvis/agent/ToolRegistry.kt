@@ -32,7 +32,7 @@ class ToolRegistry {
             description = "Launch an installed app by package name",
             risk = RiskLevel.ELEVATED,
             requiresConfirmation = false,
-            allowedArguments = setOf("package")
+            allowedArguments = setOf("package", "app_name")
         ),
         ToolDefinition(
             name = "volume_up",
@@ -100,7 +100,9 @@ class ToolRegistry {
         }
         if (call.name == "launch_app") {
             val packageName = call.arguments["package"].orEmpty()
-            if (!PACKAGE_NAME.matches(packageName)) return "Invalid package name."
+            val appName = call.arguments["app_name"].orEmpty()
+            if (packageName.isNotBlank() && !PACKAGE_NAME.matches(packageName)) return "Invalid package name."
+            if (packageName.isBlank() && appName.length !in 2..60) return "Invalid application name."
         }
         if (call.name == "dial_number") {
             val number = call.arguments["number"].orEmpty()
