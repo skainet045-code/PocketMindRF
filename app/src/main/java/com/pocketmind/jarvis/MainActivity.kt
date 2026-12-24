@@ -456,7 +456,13 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
         }
-        val header = actionButton("Найденные источники (${pages.size} сайта)", compact = true).apply {
+        val sourceNoun = when {
+            pages.size % 100 in 11..14 -> "сайтов"
+            pages.size % 10 == 1 -> "сайт"
+            pages.size % 10 in 2..4 -> "сайта"
+            else -> "сайтов"
+        }
+        val header = actionButton("Найденные источники (${pages.size} $sourceNoun)", compact = true).apply {
             gravity = Gravity.START
             setOnClickListener {
                 details.visibility = if (details.visibility == View.VISIBLE) View.GONE else View.VISIBLE
