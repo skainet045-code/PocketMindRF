@@ -9,7 +9,7 @@ class AssistantTts(context: Context) : TextToSpeech.OnInitListener {
     @Volatile private var ready = false
     override fun onInit(status: Int) {
         ready = status == TextToSpeech.SUCCESS
-        if (ready) engine?.language = Locale("ru", "RU")
+        if (ready) engine?.setLanguage(Locale("ru", "RU"))
     }
     fun speak(text: String) {
         if (ready && text.isNotBlank()) engine?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "pocketmind-response")
