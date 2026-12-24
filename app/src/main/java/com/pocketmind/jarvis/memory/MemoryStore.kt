@@ -69,13 +69,7 @@ class MemoryStore(context: Context) {
             return recall(query, limit)
         }
         val records = readMemories()
-        val semantic = records.mapNotNull { record ->
-            val vector = record.embedding ?: return@mapNotNull null
-            if (vector.size != queryEmbedding.size) return@mapNotNull null
-            record to cosine(queryEmbedding, vector)
-        }.sortedWith(compareByDescending<Pair<MemoryRecord, Float>> { it.second }
-            .thenByDescending { it.first.timestamp })
-            .map { it.first }
+        val semantic = MemoryEmbeddingRanker.rank(queryEmbedding, records, limit)
         val lexical = LocalMemoryRanker.rank(query, records.filter { it.embedding == null }, limit)
         return (semantic + lexical).distinctBy { it.key to it.value }.take(limit.coerceIn(1, 20))
     }
@@ -94,11 +88,6 @@ class MemoryStore(context: Context) {
         }
     }
 
-    private fun cosine(left: FloatArray, right: List<Float>): Float {
-        var dot = 0.0
-        for (index in left.indices) dot += left[index].toDouble() * right[index]
-        return dot.toFloat()
-    }
 
     @Synchronized fun learnFromResult(action: String, result: String, success: Boolean) {
         val items = readArray(KEY_EXPERIENCES)
