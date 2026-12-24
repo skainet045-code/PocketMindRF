@@ -210,7 +210,9 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
         }
     }
 
-    const int32_t limit = std::clamp(max_tokens, 1, MAX_GENERATION_TOKENS);
+    const int32_t available_tokens = static_cast<int32_t>(llama_n_ctx(g_context)) - count;
+    if (available_tokens <= 0) return fail(env, "Prompt fills the entire model context; shorten the chat history.");
+    const int32_t limit = std::clamp(max_tokens, 1, std::min(MAX_GENERATION_TOKENS, available_tokens));
     char piece[1024];
     std::string pending_utf8;
     for (int32_t i = 0; i < limit; ++i) {
