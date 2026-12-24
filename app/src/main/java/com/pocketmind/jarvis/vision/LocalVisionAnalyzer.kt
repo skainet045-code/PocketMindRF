@@ -67,13 +67,13 @@ class LocalVisionAnalyzer(context: Context) {
     private fun recognizeRussian(uri: Uri): String {
         val dataFile = File(appContext.filesDir, "tesseract/tessdata/rus.traineddata")
         if (!dataFile.isFile || dataFile.length() < 1_000_000L) return ""
-        val bitmap = appContext.contentResolver.openInputStream(uri)?.use(BitmapFactory::decodeStream)
+        val bitmap = appContext.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
             ?: return ""
         val tess = TessBaseAPI()
         return try {
             if (!tess.init(File(appContext.filesDir, "tesseract").absolutePath, "rus")) return ""
             tess.setImage(bitmap)
-            tess.utF8Text.orEmpty()
+            tess.getUTF8Text().orEmpty()
         } finally {
             tess.end()
             bitmap.recycle()
