@@ -40,9 +40,9 @@ class ResponseReflectorTest {
         assertTrue(result.guidance.contains("уточни"))
     }
 
-    @Test fun cleanAnswerDoesNotClaimCertaintyBeyondChecks() {
+    @Test fun cleanAnswerIsUnassessedRatherThanMarkedCertain() {
         val result = reflector.reflect("Что такое Kotlin?", "Kotlin — язык программирования.")
-        assertEquals(ConfidenceLevel.HIGH, result.level)
-        assertTrue(result.guidance.contains("не гарантирует"))
+        assertEquals(ConfidenceLevel.UNASSESSED, result.level)
+        assertTrue(result.guidance.contains("достоверность ответа не оценивалась"))
     }
 }
