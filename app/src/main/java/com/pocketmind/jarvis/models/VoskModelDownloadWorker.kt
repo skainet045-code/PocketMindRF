@@ -3,6 +3,7 @@ package com.pocketmind.jarvis.models
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.io.FileInputStream
 import java.security.MessageDigest
@@ -17,6 +18,8 @@ class VoskModelDownloadWorker(context: Context, params: WorkerParameters) : Coro
         unzipSafely(archive, root)
         archive.delete()
         Result.success()
+    } catch (error: CancellationException) {
+        throw error
     } catch (error: Exception) {
         if (runAttemptCount < 3) Result.retry() else Result.failure()
     }
