@@ -162,7 +162,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshSelfAwareness() {
-        val modelLoaded = runCatching { LlamaBridge.isLoaded() }.getOrDefault(false)
+        val modelLoaded = runCatching {
+            LlamaBridge.isLoaded() && !LlamaBridge.isEmbeddingModelLoaded()
+        }.getOrDefault(false)
         val runtime = RuntimeReadiness(
             localModel = if (modelLoaded) Readiness.READY else Readiness.UNAVAILABLE,
             nativeInference = if (modelLoaded) Readiness.READY else Readiness.UNAVAILABLE,
