@@ -223,12 +223,14 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeEmbed(
                                    tokens.data(), static_cast<int32_t>(tokens.size()), true, false);
     if (count < 0) {
         const int32_t required = -count;
-        if (required <= 0 || required > 510) return nullptr;
+        if (required <= 0 || required > 8192) return nullptr;
         tokens.resize(static_cast<size_t>(required));
         count = llama_tokenize(vocab, text.c_str(), static_cast<int32_t>(text.size()),
                                tokens.data(), static_cast<int32_t>(tokens.size()), true, false);
     }
-    if (count <= 0 || count > 510) return nullptr;
+    if (count <= 0) return nullptr;
+    // E5's trained input window is 512 tokens; reserve room for special tokens.
+    count = std::min(count, 510);
     tokens.resize(static_cast<size_t>(count));
     // Encoder-only models use llama_encode and do not maintain a decoder KV cache.
     llama_batch batch = llama_batch_get_one(tokens.data(), count);
