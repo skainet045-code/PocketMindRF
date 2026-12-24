@@ -230,7 +230,7 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeEmbed(
     }
     if (count <= 0 || count > 510) return nullptr;
     tokens.resize(static_cast<size_t>(count));
-    llama_memory_clear(llama_get_memory(g_context), true);
+    // Encoder-only models use llama_encode and do not maintain a decoder KV cache.
     llama_batch batch = llama_batch_get_one(tokens.data(), count);
     if (llama_encode(g_context, batch) != 0) return nullptr;
 
