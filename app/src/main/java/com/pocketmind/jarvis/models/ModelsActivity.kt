@@ -142,8 +142,8 @@ class ModelsActivity : ComponentActivity() {
         models.forEach { model ->
             val name = model.name.lowercase()
             val role = when {
-                listOf("coder", "code", "starcoder", "deepseek").any(name::contains) -> "Специалист: код"
-                listOf("translate", "translation", "nllb", "madlad").any(name::contains) -> "Специалист: перевод"
+                listOf("coder", "code", "starcoder", "deepseek").any { name.contains(it) } -> "Специалист: код"
+                listOf("translate", "translation", "nllb", "madlad").any { name.contains(it) } -> "Специалист: перевод"
                 else -> "Общая модель"
             }
             val isSelected = model.absolutePath == selected
