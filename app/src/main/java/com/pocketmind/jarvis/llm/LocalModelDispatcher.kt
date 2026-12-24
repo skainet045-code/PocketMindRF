@@ -28,19 +28,20 @@ class LocalModelDispatcher(context: Context) {
     private val switchLock = Mutex()
 
     fun prepare(userText: String, basePrompt: String, visionContext: String? = null): ModelDispatch {
-        val task = if (!visionContext.isNullOrBlank()) ModelTask.VISION else ModelTaskRouter.classify(userText)
+        val classifiedTask = ModelTaskRouter.classify(userText)
+        val hasVisionContext = !visionContext.isNullOrBlank()
+        val task = if (hasVisionContext && classifiedTask == ModelTask.GENERAL) ModelTask.VISION else classifiedTask
         val folder = File(appContext.filesDir, "models")
         val files = LocalModelCatalog.installed(folder.listFiles()?.toList().orEmpty())
         val selectedPath = appContext.getSharedPreferences("pocketmind_models", Context.MODE_PRIVATE)
             .getString("selected_model_path", null)
-        val modelTask = if (task == ModelTask.VISION && !visionContext.isNullOrBlank()) ModelTask.GENERAL else task
+        val modelTask = if (task == ModelTask.VISION) ModelTask.GENERAL else task
         val choice = LocalModelCatalog.resolve(modelTask, files, selectedPath)
         val supported = choice.file != null
-        val prompt = if (task == ModelTask.VISION && !visionContext.isNullOrBlank()) {
-            specialize(basePrompt, ModelTask.GENERAL) + "\n\n" + visionContext +
-                "\n\nОтветь на вопрос пользователя, опираясь только на эти результаты локального анализа."
-        } else specialize(basePrompt, task)
-        val note = if (task == ModelTask.VISION && !visionContext.isNullOrBlank()) {
+        val prompt = specialize(basePrompt, if (task == ModelTask.VISION) ModelTask.GENERAL else task) +
+            if (hasVisionContext) "\n\n" + visionContext +
+                "\n\nОтветь на вопрос пользователя, опираясь только на эти результаты локального анализа." else ""
+        val note = if (hasVisionContext) {
             "Изображение обработано локальными ML Kit моделями (метки объектов и OCR латиницы); " + choice.explanation
         } else choice.explanation
         return ModelDispatch(
@@ -91,10 +92,10 @@ object ModelTaskRouter {
     fun classify(text: String): ModelTask {
         val value = text.trim().lowercase()
         return when {
-            listOf("на фото", "на картинке", "что изображено", "посмотри изображение", "распознай картинку", "что на изображении")
-                .any { value.contains(it) } -> ModelTask.VISION
             listOf("переведи", "перевод", "translate", "translation", "на английский", "на русский")
                 .any { value.contains(it) } -> ModelTask.TRANSLATION
+            listOf("на фото", "на картинке", "что изображено", "посмотри изображение", "распознай картинку", "что на изображении")
+                .any { value.contains(it) } -> ModelTask.VISION
             listOf("напиши код", "программ", "код на ", "исправь код", "debug", "рефактор", "функцию на kotlin")
                 .any { value.contains(it) } -> ModelTask.CODING
             listOf("вспомни", "что ты помнишь", "моя память", "из памяти", "что я говорил")
