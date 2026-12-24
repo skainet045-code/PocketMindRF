@@ -16,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.pocketmind.jarvis.agent.AgentPlanner
+import com.pocketmind.jarvis.agent.ResponseReflector
 import com.pocketmind.jarvis.agent.Readiness
 import com.pocketmind.jarvis.agent.RuntimeReadiness
 import com.pocketmind.jarvis.agent.SelfAwareness
@@ -159,6 +160,10 @@ class MainActivity : ComponentActivity() {
                     sentenceChunker.append(token).forEach { tts.speakQueued(it) }
                 }
                 sentenceChunker.finish().takeIf { it.isNotBlank() }?.let { tts.speakQueued(it) }
+                val reflection = ResponseReflector().reflect(userText, answer.toString())
+                if (reflection.flags.isNotEmpty()) {
+                    appendTranscript("\n[Самопроверка: " + reflection.level.name.lowercase() + "] " + reflection.guidance + "\n")
+                }
                 appendTranscript("\n\n")
                 memory.append("assistant", answer.toString())
                 memory.learnFromResult("local_llm_reply", "Generated ${answer.length} characters", answer.isNotBlank())
