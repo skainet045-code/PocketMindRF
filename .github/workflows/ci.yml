@@ -1,9 +1,9 @@
 name: PocketMind Android CI
 on:
   push:
-    branches: [main, feat/hybrid-brain-helio-g99-turbo]
+    branches: [main, feat/hybrid-brain-helio-g99-turbo, fix/ime-resize-chat-header]
   pull_request:
-    branches: [main, feat/android17-arm64-llama-vosk]
+    branches: [main, feat/android17-arm64-llama-vosk, feat/hybrid-brain-helio-g99-turbo]
   workflow_dispatch:
 concurrency:
   group: pocketmind-${{ github.event.pull_request.number || github.ref }}
@@ -50,7 +50,7 @@ jobs:
           test -s gradle/wrapper/gradle-wrapper.jar
           ./gradlew --version
       - name: Build, test, and lint ARM64 debug APK
-        run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+        run: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
       - name: Verify APK contains ARM64 native libraries only
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk

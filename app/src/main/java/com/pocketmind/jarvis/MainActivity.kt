@@ -13,9 +13,11 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.view.Gravity
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.HorizontalScrollView
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -141,6 +143,7 @@ class MainActivity : ComponentActivity() {
         agentCore = AgentCore(ToolRegistry(), AndroidToolExecutor(this))
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         window.statusBarColor = Color.rgb(9, 11, 14)
         window.navigationBarColor = Color.rgb(9, 11, 14)
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
@@ -151,12 +154,13 @@ class MainActivity : ComponentActivity() {
             clipToPadding = false
         }
 
-        val topBar = LinearLayout(this).apply {
+        // Keep the header at the top; actions scroll independently on narrow screens.
+        val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(2), dp(8), dp(2), dp(12))
+            setPadding(dp(2), 0, dp(2), dp(2))
         }
-        topBar.addView(TextView(this).apply {
+        headerRow.addView(TextView(this).apply {
             text = "POCKETMIND  /  JARVIS"
             textSize = 16f
             setTextColor(Color.rgb(235, 241, 248))
@@ -177,27 +181,43 @@ class MainActivity : ComponentActivity() {
                 toast(if (enabled) "Веб-поиск разрешён. Запросы отправляются открытым поисковым сайтам." else "Веб-поиск выключен. JARVIS работает локально.")
             }
         }
-        topBar.addView(webSearchSwitch)
-        topBar.addView(actionButton("PERF", compact = true).apply {
+        headerRow.addView(webSearchSwitch)
+        root.addView(headerRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+
+        val actionStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), 0, dp(8), dp(4))
+        }
+        actionStrip.addView(actionButton("PERF", compact = true).apply {
             setOnClickListener { startActivity(Intent(this@MainActivity, PerformanceSettingsActivity::class.java)) }
         })
-        topBar.addView(actionButton("ДОК", compact = true).apply {
+        actionStrip.addView(actionButton("ДОК", compact = true).apply {
             setOnClickListener { startActivity(Intent(this@MainActivity, DocumentImportActivity::class.java)) }
         })
-        topBar.addView(actionButton("ЗАДАЧИ", compact = true).apply {
+        actionStrip.addView(actionButton("ЗАДАЧИ", compact = true).apply {
             setOnClickListener { startActivity(Intent(this@MainActivity, TasksActivity::class.java)) }
         })
-        topBar.addView(actionButton("МОДЕЛИ", compact = true).apply {
+        actionStrip.addView(actionButton("МОДЕЛИ", compact = true).apply {
             setOnClickListener { startActivity(Intent(this@MainActivity, ModelsActivity::class.java)) }
         })
-        topBar.addView(actionButton("СТАТУС", compact = true).apply {
+        actionStrip.addView(actionButton("СТАТУС", compact = true).apply {
             setOnClickListener {
                 diagnosticsView.visibility =
                     if (diagnosticsView.visibility == android.view.View.VISIBLE) android.view.View.GONE else android.view.View.VISIBLE
                 refreshSelfAwareness()
             }
         })
-        root.addView(topBar)
+        root.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            clipToPadding = false
+            addView(actionStrip, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
 
         diagnosticsView = TextView(this).apply {
             textSize = 11f
@@ -272,7 +292,11 @@ class MainActivity : ComponentActivity() {
             val status = insets.getInsets(WindowInsetsCompat.Type.statusBars())
             val navigation = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            view.setPadding(dp(18), status.top + dp(6), dp(18), maxOf(navigation.bottom, ime.bottom) + dp(10))
+            val imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
+            // Equivalent to statusBarsPadding + navigationBarsPadding + imePadding:
+            // reserve the IME height while typing, otherwise reserve only navigation bars.
+            val bottomInset = maxOf(navigation.bottom, if (imeVisible) ime.bottom else 0)
+            view.setPadding(dp(18), status.top, dp(18), bottomInset + dp(10))
             insets
         }
         setContentView(root)
