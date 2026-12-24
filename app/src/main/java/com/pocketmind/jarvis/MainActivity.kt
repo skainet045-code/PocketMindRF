@@ -18,7 +18,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.pocketmind.jarvis.agent.AgentCore
 import com.pocketmind.jarvis.agent.CognitiveEngine
-import com.pocketmind.jarvis.agent.AgentPlanner
 import com.pocketmind.jarvis.agent.AgentReply
 import com.pocketmind.jarvis.agent.ToolCall
 import com.pocketmind.jarvis.agent.VoiceCommandParser
