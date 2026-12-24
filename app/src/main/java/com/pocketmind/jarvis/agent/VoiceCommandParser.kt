@@ -8,6 +8,7 @@ import java.util.Locale
  */
 object VoiceCommandParser {
     private const val MAX_PLAN_STEPS = 6
+    private val HOUR_WORDS = mapOf("ноль" to 0, "один" to 1, "одна" to 1, "два" to 2, "две" to 2, "три" to 3, "четыре" to 4, "пять" to 5, "шесть" to 6, "семь" to 7, "восемь" to 8, "девять" to 9, "десять" to 10, "одиннадцать" to 11, "двенадцать" to 12)
     private val sequenceSeparator = Regex("\\s+(?:и|затем|потом)\\s+", RegexOption.IGNORE_CASE)
 
     fun parse(message: String): ToolCall? {
@@ -43,9 +44,10 @@ object VoiceCommandParser {
                 return ToolCall("voice-command-dial", "dial_number", mapOf("number" to number))
             }
         }
-        Regex("^(?:поставь|установи) будильник на (\\d{1,2}):(\\d{2})$").matchEntire(normalized)?.let { match ->
-            val hour = match.groupValues[1].toIntOrNull() ?: return null
-            val minute = match.groupValues[2].toIntOrNull() ?: return null
+        Regex("^(?:поставь|установи) будильник на (\\d{1,2}|ноль|один|одна|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|одиннадцать|двенадцать)(?::(\\d{2}))?$").matchEntire(normalized)?.let { match ->
+            val hourToken = match.groupValues[1]
+            val hour = hourToken.toIntOrNull() ?: HOUR_WORDS[hourToken] ?: return null
+            val minute = match.groupValues[2].takeIf { it.isNotBlank() }?.toIntOrNull() ?: 0
             if (hour in 0..23 && minute in 0..59) {
                 return ToolCall("voice-command-alarm", "set_alarm", mapOf("hour" to hour.toString(), "minute" to minute.toString()))
             }
