@@ -48,14 +48,32 @@ object ChatTemplateResolver {
         )
     }
 
+    fun ensureChatMl(prompt: String): String {
+        val marker = "<|im_start|>"
+        val firstMessage = prompt.indexOf(marker)
+        if (firstMessage < 0) {
+            return "<|im_start|>user\n$prompt<|im_end|>\n<|im_start|>assistant\n"
+        }
+        val preamble = prompt.substring(0, firstMessage).trim()
+        if (preamble.isBlank()) return prompt
+        val transcript = prompt.substring(firstMessage)
+        val systemPrefix = "<|im_start|>system\n"
+        return if (transcript.startsWith(systemPrefix)) {
+            systemPrefix + preamble + "\n\n" + transcript.removePrefix(systemPrefix)
+        } else {
+            systemPrefix + preamble + "<|im_end|>\n" + transcript
+        }
+    }
+
     /**
      * AgentPlanner currently emits a bounded ChatML transcript. Convert its
      * role-delimited messages to Gemma turns while keeping system instructions
      * as data prepended to the first user turn.
      */
     fun renderGemmaFromChatMl(chatMl: String): String {
+        val normalizedChatMl = ensureChatMl(chatMl)
         val messages = Regex("<\\|im_start\\|>(system|user|assistant)\\n(.*?)<\\|im_end\\|>", setOf(RegexOption.DOT_MATCHES_ALL))
-            .findAll(chatMl)
+            .findAll(normalizedChatMl)
             .map { it.groupValues[1] to it.groupValues[2].trimEnd() }
             .toList()
         require(messages.isNotEmpty()) { "ChatML prompt does not contain any supported messages." }
