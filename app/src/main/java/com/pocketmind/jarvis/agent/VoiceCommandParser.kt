@@ -38,6 +38,9 @@ object VoiceCommandParser {
             return ToolCall(id = "voice-command-$toolName", name = toolName, arguments = args)
         }
 
+        Regex("^(?:открой|запусти) приложение (.{2,60})$").matchEntire(normalized)?.let { match ->
+            return ToolCall("voice-command-launch-app", "launch_app", mapOf("app_name" to match.groupValues[1].trim()))
+        }
         Regex("^(?:позвони|набери)\\s+([+0-9][0-9 ()-]{4,20})$").matchEntire(normalized)?.let { match ->
             val number = match.groupValues[1].filter { it.isDigit() || it == '+' }
             if (number.count { it.isDigit() } in 5..15) {
