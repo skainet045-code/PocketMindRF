@@ -43,6 +43,17 @@ class SelfAwarenessTest {
         assertFalse(result.requiresConfirmation)
     }
 
+
+    @Test fun distinguishesInstalledSpeechModelFromActiveListening() {
+        val installed = awareness.assess(RuntimeReadiness(speechRecognition = Readiness.READY))
+        val listening = awareness.assess(RuntimeReadiness(
+            speechRecognition = Readiness.READY,
+            speechListening = true
+        ))
+        assertTrue(installed.describe().contains("ожидание запуска микрофона"))
+        assertTrue(listening.describe().contains("микрофон сейчас активен"))
+    }
+
     @Test fun recordsOnlyApplicationReportedActionOutcome() {
         val pending = awareness.assess(
             RuntimeReadiness(),
