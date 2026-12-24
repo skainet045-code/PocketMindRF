@@ -257,8 +257,8 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
         return fail(env, "Не удалось выделить llama batch.");
     }
 
-    llama_pos position = static_cast<llama_pos>(reuse_prefix);
-    for (int32_t offset = static_cast<int32_t>(reuse_prefix); offset < count; offset += g_batch_tokens) {
+    llama_pos position = 0;
+    for (int32_t offset = 0; offset < count; offset += g_batch_tokens) {
         if (generation_cancelled(generation_id)) {
             llama_memory_clear(memory, true);
             return nullptr;
