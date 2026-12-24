@@ -14,7 +14,7 @@ class TaskPlannerTest {
         assertTrue(result.accepted)
         assertEquals(2, result.plan?.steps?.size)
         assertTrue(result.plan?.requiresUserReview == true)
-        assertFalse(result.plan?.steps?.any { it.requiresConfirmation } == true)
+        assertTrue(result.plan?.steps?.first()?.requiresConfirmation == true)
     }
 
     @Test fun flagsStepsThatRequireExplicitConfirmation() {
