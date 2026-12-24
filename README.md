@@ -29,7 +29,7 @@ The assistant integration exposes ACTION_ASSIST / VOICE_COMMAND and an Android V
 
 ## Privacy and limitations
 
-No always-on microphone listener is enabled. Model download requires internet; inference, local memory, Vosk recognition, and TTS run on-device. Python prototypes in core/python are not packaged in the APK; active memory/planning code is Kotlin/JSON.
+No always-on microphone listener is enabled. Model download requires internet; inference, local memory, Vosk recognition, image labeling/OCR, and TTS run on-device. Explicitly saved memory notes use deterministic hashed token/character n-gram vectors plus Russian suffix normalization for fuzzy lexical retrieval. These are lightweight lexical vectors, NOT neural semantic embeddings: they do not reliably understand synonyms or infer unstated facts. No memory content is sent to a server. Python prototypes in core/python are not packaged in the APK; active memory/planning code is Kotlin/JSON.
 
 Qwen2.5-3B Q4_K_M is approximately 2.1 GB. 8 GB system RAM does not guarantee smooth operation with a 4096-token context; benchmark and thermal testing on the actual Galaxy A15 is still required. Check the upstream Qwen Research license before redistribution: https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF.
 
