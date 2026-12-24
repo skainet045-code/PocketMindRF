@@ -7,9 +7,16 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.withContext
+import android.os.SystemClock
+import java.util.Locale
 import java.io.File
 
-fun interface TokenCallback { fun onToken(token: String) }
+fun interface TokenCallback { fun onToken(bytes: ByteArray) }
+
+sealed interface GenerationEvent {
+    data class Token(val text: String) : GenerationEvent
+    data class Status(val message: String) : GenerationEvent
+}
 
 /** JNI-backed llama.cpp bridge; loading and inference never run on the UI thread. */
 object LlamaBridge {
@@ -37,32 +44,47 @@ object LlamaBridge {
 
     private external fun nativeLoadModel(path: String, contextSize: Int, threads: Int, embeddingMode: Boolean): String?
     private external fun nativeEmbed(text: String): FloatArray?
-    private external fun nativeGenerate(prompt: String, maxTokens: Int, callback: TokenCallback): String?
-    private external fun nativeBeginGeneration()
-    private external fun nativeCancel()
+    private external fun nativeGenerate(prompt: String, maxTokens: Int, generationId: Long, callback: TokenCallback): String?
+    private external fun nativeBeginGeneration(): Long
+    private external fun nativeCancel(generationId: Long)
     private external fun nativeClose()
 
-    suspend fun loadModel(file: File, contextSize: Int = 4096, threads: Int = 4, embeddingMode: Boolean = false) {
+    suspend fun loadModel(file: File, contextSize: Int = 1024, threads: Int = 4, embeddingMode: Boolean = false) {
         requireNativeLibrary()
         require(file.isFile && file.extension.equals("gguf", true)) { "Выберите существующий файл GGUF." }
         withContext(Dispatchers.IO) {
             loaded = false
-            val error = nativeLoadModel(file.absolutePath, contextSize.coerceIn(512, 4096), threads.coerceIn(1, 4), embeddingMode)
+            val error = nativeLoadModel(file.absolutePath, contextSize.coerceIn(512, 1024), threads.coerceIn(1, 4), embeddingMode)
             check(error == null) { error ?: "Не удалось загрузить модель." }
             loaded = true
             this@LlamaBridge.embeddingMode = embeddingMode
         }
     }
 
-    fun generate(prompt: String, maxTokens: Int = 256): Flow<String> = callbackFlow {
+    fun generate(prompt: String, maxTokens: Int = 256): Flow<GenerationEvent> = callbackFlow {
         requireNativeLibrary()
         check(loaded && !embeddingMode) { "Сначала загрузите языковую GGUF-модель." }
         require(prompt.isNotBlank()) { "Запрос пуст." }
         // Reset cancellation before the worker starts, so an immediate Stop cannot be lost.
-        nativeBeginGeneration()
+        val generationId = nativeBeginGeneration()
+        trySend(GenerationEvent.Status("Обработка запроса... (0 ток/с)"))
         val worker = Thread({
+            val startedAt = SystemClock.elapsedRealtime()
+            var lastRateAt = startedAt
+            var tokensSinceRate = 0
             val error = runCatching {
-                nativeGenerate(prompt, maxTokens.coerceIn(1, 512), TokenCallback { trySend(it) })
+                nativeGenerate(prompt, maxTokens.coerceIn(1, 512), generationId, TokenCallback { bytes ->
+                    trySend(GenerationEvent.Token(String(bytes, Charsets.UTF_8)))
+                    tokensSinceRate++
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastRateAt >= 1000L) {
+                        val elapsed = (now - lastRateAt).coerceAtLeast(1L) / 1000.0
+                        val rate = tokensSinceRate / elapsed
+                        trySend(GenerationEvent.Status(String.format(Locale.US, "%.1f ток/с", rate)))
+                        tokensSinceRate = 0
+                        lastRateAt = now
+                    }
+                })
             }.getOrElse { it.message ?: "Ошибка генерации." }
             if (error != null) close(IllegalStateException(error))
             else close()
@@ -72,7 +94,7 @@ object LlamaBridge {
         }
         awaitClose {
             // JNI runs synchronously on its own thread; cancellation must cross the JNI boundary.
-            nativeCancel()
+            nativeCancel(generationId)
             worker.interrupt()
         }
     }.buffer(Channel.UNLIMITED)
