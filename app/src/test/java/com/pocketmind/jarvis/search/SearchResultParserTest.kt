@@ -40,6 +40,17 @@ class SearchResultParserTest {
         assertEquals("https://example.org/a", results.single().url)
     }
 
+
+    @Test fun parsesWikimediaCommonsImageResultsAndSafeLinks() {
+        val json = """{"query":{"pages":{"1":{"title":"File: Aurora.jpg","imageinfo":[{"descriptionurl":"https://commons.wikimedia.org/wiki/File:Aurora.jpg","thumburl":"https://upload.wikimedia.org/thumb/aurora.jpg","extmetadata":{"ImageDescription":{"value":"<p>Северное сияние</p>"}}}]},"2":{"title":"File: Galaxy.jpg","imageinfo":[{"descriptionurl":"https://commons.wikimedia.org/wiki/File:Galaxy.jpg","thumburl":"https://upload.wikimedia.org/thumb/galaxy.jpg","extmetadata":{"ImageDescription":{"value":"Галактика"}}}]}}}}"""
+        val results = SearchResultParser.parseCommonsImages(json)
+        assertEquals(2, results.size)
+        assertEquals(SearchProvider.WIKIMEDIA_COMMONS, results.first().provider)
+        assertTrue(results.first().title.contains("Aurora"))
+        assertTrue(results.first().snippet.contains("Северное сияние"))
+        assertTrue(results.first().snippet.contains("https://upload.wikimedia.org/thumb/aurora.jpg"))
+    }
+
     @Test fun extractsReadableTextAndCapsExcerpt() {
         val html = "<html><nav>menu</nav><main><article><h1>Title</h1><p>" +
             "A".repeat(2500) + "</p><script>bad()</script></article></main></html>"
