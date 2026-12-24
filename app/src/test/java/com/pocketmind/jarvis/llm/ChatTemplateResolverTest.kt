@@ -40,10 +40,25 @@ class ChatTemplateResolverTest {
         assertEquals(ChatTemplateFamily.CHATML, qwen.family)
     }
 
-    @Test fun wrapsPlainRagPromptAsUserTurn() {
+    @Test fun plainPromptGetsDefaultRussianSystemAndChatMlTurns() {
+        val wrapped = ChatTemplateResolver.ensureChatMl("Привет")
+        assertTrue(wrapped.startsWith("<|im_start|>system\nТы — Джарвис, полезный ИИ-помощник. Отвечай кратко и по-русски.<|im_end|>"))
+        assertTrue(wrapped.contains("<|im_start|>user\nПривет<|im_end|>"))
+        assertTrue(wrapped.endsWith("<|im_start|>assistant\n"))
+    }
+
+    @Test fun existingSystemInstructionIsPreservedAlongsideRussianDefault() {
+        val prompt = "<|im_start|>system\nKeep the user's context.<|im_end|>\n" +
+            "<|im_start|>user\nПривет<|im_end|>\n<|im_start|>assistant\n"
+        val wrapped = ChatTemplateResolver.ensureChatMl(prompt)
+        assertTrue(wrapped.contains("Ты — Джарвис, полезный ИИ-помощник. Отвечай кратко и по-русски."))
+        assertTrue(wrapped.contains("Keep the user's context."))
+    }
+
+    @Test fun wrapsPlainRagPromptAsSystemAndUserTurns() {
         val wrapped = ChatTemplateResolver.ensureChatMl("Question with retrieved web excerpts")
-        assertTrue(wrapped.startsWith("<|im_start|>user\n"))
-        assertTrue(wrapped.contains("Question with retrieved web excerpts<|im_end|>"))
+        assertTrue(wrapped.startsWith("<|im_start|>system\n"))
+        assertTrue(wrapped.contains("<|im_start|>user\nQuestion with retrieved web excerpts<|im_end|>"))
         assertTrue(wrapped.endsWith("<|im_start|>assistant\n"))
     }
 
@@ -51,14 +66,14 @@ class ChatTemplateResolverTest {
         val prompt = "Developer instruction\n\n<|im_start|>system\nYou are JARVIS.<|im_end|>\n" +
             "<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n"
         val normalized = ChatTemplateResolver.ensureChatMl(prompt)
-        assertTrue(normalized.contains("<|im_start|>system\nDeveloper instruction\n\nYou are JARVIS."))
+        assertTrue(normalized.contains("<|im_start|>system\nТы — Джарвис, полезный ИИ-помощник. Отвечай кратко и по-русски.\n\nDeveloper instruction\n\nYou are JARVIS."))
     }
 
     @Test fun rendersChatMlTranscriptAsGemmaTurns() {
         val chatMl = "<|im_start|>system\nТы Джарвис.<|im_end|>\n" +
             "<|im_start|>user\nПривет<|im_end|>\n<|im_start|>assistant\n"
         val gemma = ChatTemplateResolver.renderGemmaFromChatMl(chatMl)
-        assertTrue(gemma.contains("<start_of_turn>user\nТы Джарвис.\n\nПривет<end_of_turn>\n"))
+        assertTrue(gemma.contains("<start_of_turn>user\nТы — Джарвис, полезный ИИ-помощник. Отвечай кратко и по-русски.\n\nТы Джарвис.\n\nПривет<end_of_turn>\n"))
         assertTrue(gemma.endsWith("<start_of_turn>model\n"))
     }
 

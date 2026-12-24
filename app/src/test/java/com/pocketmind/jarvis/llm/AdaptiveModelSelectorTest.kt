@@ -78,9 +78,10 @@ class AdaptiveModelSelectorTest {
             false
         )
         val runtime = AdaptiveModelSelector.runtimeFor(profile)
-        assertEquals(4096, runtime.contextTokens)
+        assertEquals(1536, runtime.contextTokens)
         assertEquals(4, runtime.decodeThreads)
         assertEquals(6, runtime.batchThreads)
+        assertEquals(256, runtime.batchTokens)
     }
 
     @Test fun flagshipTierUsesEightKContextAndSeparateBatchThreads() {

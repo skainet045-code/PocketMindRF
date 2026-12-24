@@ -62,7 +62,7 @@ object LlamaBridge {
         }
     }
 
-    fun generate(prompt: String, maxTokens: Int = 256): Flow<GenerationEvent> = callbackFlow {
+    fun generate(prompt: String, maxTokens: Int = 384): Flow<GenerationEvent> = callbackFlow {
         requireNativeLibrary()
         check(loaded && !embeddingMode) { "Сначала загрузите языковую GGUF-модель." }
         require(prompt.isNotBlank()) { "Запрос пуст." }
@@ -74,8 +74,8 @@ object LlamaBridge {
             var lastRateAt = startedAt
             var tokensSinceRate = 0
             val error = runCatching {
-                nativeGenerate(prompt, maxTokens.coerceIn(1, 512), generationId, TokenCallback { bytes ->
-                    trySend(GenerationEvent.Token(String(bytes, Charsets.UTF_8)))
+                nativeGenerate(prompt, maxTokens.coerceIn(1, 384), generationId, TokenCallback { bytes ->
+                    trySend(GenerationEvent.Token(Utf8TokenDecoder.decode(bytes)))
                     tokensSinceRate++
                     val now = SystemClock.elapsedRealtime()
                     if (now - lastRateAt >= 1000L) {

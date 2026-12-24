@@ -50,19 +50,28 @@ object ChatTemplateResolver {
 
     fun ensureChatMl(prompt: String): String {
         val marker = "<|im_start|>"
+        val systemPrefix = "<|im_start|>system\n"
+        val defaultSystem = "Ты — Джарвис, полезный ИИ-помощник. Отвечай кратко и по-русски."
         val firstMessage = prompt.indexOf(marker)
         if (firstMessage < 0) {
-            return "<|im_start|>user\n$prompt<|im_end|>\n<|im_start|>assistant\n"
+            return systemPrefix + defaultSystem + "<|im_end|>\n" +
+                "<|im_start|>user\n$prompt<|im_end|>\n<|im_start|>assistant\n"
         }
         val preamble = prompt.substring(0, firstMessage).trim()
-        if (preamble.isBlank()) return prompt
         val transcript = prompt.substring(firstMessage)
-        val systemPrefix = "<|im_start|>system\n"
-        return if (transcript.startsWith(systemPrefix)) {
-            systemPrefix + preamble + "\n\n" + transcript.removePrefix(systemPrefix)
-        } else {
-            systemPrefix + preamble + "<|im_end|>\n" + transcript
+        if (transcript.startsWith(systemPrefix)) {
+            val systemEnd = transcript.indexOf("<|im_end|>", systemPrefix.length)
+            if (systemEnd >= 0) {
+                val existingSystem = transcript.substring(systemPrefix.length, systemEnd).trim()
+                val systemParts = listOf(defaultSystem, preamble, existingSystem)
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                return systemPrefix + systemParts.joinToString("\n\n") +
+                    transcript.substring(systemEnd)
+            }
         }
+        val systemText = preamble.ifBlank { defaultSystem }
+        return systemPrefix + systemText + "<|im_end|>\n" + transcript
     }
 
     /**
@@ -72,7 +81,7 @@ object ChatTemplateResolver {
      */
     fun renderGemmaFromChatMl(chatMl: String): String {
         val normalizedChatMl = ensureChatMl(chatMl)
-        val messages = Regex("<\\|im_start\\|>(system|user|assistant)\\n(.*?)<\\|im_end\\|>", setOf(RegexOption.DOT_MATCHES_ALL))
+        val messages = Regex("<\\|im_start\\|>(system|user|assistant)\n(.*?)<\\|im_end\\|>", setOf(RegexOption.DOT_MATCHES_ALL))
             .findAll(normalizedChatMl)
             .map { it.groupValues[1] to it.groupValues[2].trimEnd() }
             .toList()

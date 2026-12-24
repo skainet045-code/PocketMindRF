@@ -29,7 +29,7 @@ class ModelRuntimeSettingsTest {
     @Test fun clampsInputsToSupportedRanges() {
         val result = ModelRuntimeSettings.resolveValues(automatic, 1, 256, 8)
         assertEquals(2, result.decodeThreads)
-        assertEquals(2, result.batchThreads)
+        assertEquals(6, result.batchThreads)
         assertEquals(1024, result.contextTokens)
     }
 }

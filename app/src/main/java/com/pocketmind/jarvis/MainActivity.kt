@@ -408,7 +408,7 @@ class MainActivity : ComponentActivity() {
             stopGenerationButton.isEnabled = true
             stopGenerationButton.text = "■"
             val answer = StringBuilder()
-            var generationStatus = "Думаю..."
+            var generationStatus = "Обработка запроса..."
             try {
                 val queryEmbedding = if (memory.hasSemanticMemories()) {
                     tryEmbed(userText, "query: ")
@@ -442,7 +442,7 @@ class MainActivity : ComponentActivity() {
                 appendTranscript("JARVIS: ")
                 activeBubble?.text = generationStatus
                 withTimeout(45_000L) {
-                    modelDispatcher.generate(dispatch, 256).collect { event ->
+                    modelDispatcher.generate(dispatch, 384).collect { event ->
                         when (event) {
                             is GenerationEvent.Status -> {
                                 generationStatus = event.message
