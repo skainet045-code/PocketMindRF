@@ -122,8 +122,8 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeLoadModel(
     params.n_ctx = static_cast<uint32_t>(std::clamp(context_size, 512, CONTEXT_TOKENS));
     params.n_batch = static_cast<uint32_t>(std::clamp(batch_tokens, 64, 1024));
     params.n_ubatch = static_cast<uint32_t>(std::clamp(ubatch_tokens, 64, static_cast<int32_t>(std::min<uint32_t>(512, params.n_batch))));
-    params.n_threads = std::clamp(threads, 1, 8);
-    params.n_threads_batch = std::clamp(batch_threads, 1, 8);
+    params.n_threads = std::clamp(threads, 1, 16);
+    params.n_threads_batch = std::clamp(batch_threads, 1, 16);
     params.embeddings = g_embedding_mode;
     if (g_embedding_mode) {
         params.pooling_type = LLAMA_POOLING_TYPE_MEAN;
