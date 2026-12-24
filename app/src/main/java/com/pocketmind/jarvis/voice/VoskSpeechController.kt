@@ -23,6 +23,13 @@ class VoskSpeechController(context: Context) {
             return File(modelDir, "conf").isDirectory || File(modelDir, "am").isDirectory
         }
 
+    /** Loads and closes the installed model once to validate the extracted archive. */
+    fun validateInstalledModel() {
+        check(isModelAvailable) { "Русская модель Vosk не найдена в filesDir/vosk-ru." }
+        val validationModel = Model(File(appContext.filesDir, "vosk-ru").absolutePath)
+        validationModel.close()
+    }
+
     @SuppressLint("MissingPermission")
     fun start(onText: (String, Boolean) -> Unit, onError: (String) -> Unit) {
         stop()
