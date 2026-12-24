@@ -34,9 +34,9 @@ object ChatTemplateResolver {
 
         val name = modelName.lowercase()
         val fallback = when {
-            listOf("gemma-2", "gemma2", "gemma-3", "gemma3").any(name::contains) ->
+            listOf("gemma-2", "gemma2", "gemma-3", "gemma3").any { name.contains(it) } ->
                 ChatTemplateFamily.GEMMA
-            listOf("qwen2.5", "qwen-2.5", "qwen2_5").any(name::contains) ->
+            listOf("qwen2.5", "qwen-2.5", "qwen2_5").any { name.contains(it) } ->
                 ChatTemplateFamily.CHATML
             else -> ChatTemplateFamily.UNKNOWN
         }
