@@ -42,6 +42,7 @@ internal object DownloadSupport {
             val body = response.body ?: error("Empty download response.")
             val total = body.contentLength()
             var received = 0L
+            val startedAt = System.nanoTime()
             body.byteStream().use { input ->
                 FileOutputStream(temporary).buffered().use { output ->
                     val buffer = ByteArray(1024 * 1024)
@@ -51,7 +52,12 @@ internal object DownloadSupport {
                         if (count < 0) break
                         output.write(buffer, 0, count)
                         received += count
-                        if (total > 0) worker.setProgress(workDataOf("progress" to (received * 100 / total).toInt()))
+                        val elapsedSeconds = ((System.nanoTime() - startedAt) / 1_000_000_000.0).coerceAtLeast(0.001)
+                        val bytesPerSecond = (received / elapsedSeconds).toLong()
+                        worker.setProgress(workDataOf(
+                            "progress" to if (total > 0) (received * 100 / total).toInt() else 0,
+                            "speed" to "${bytesPerSecond / (1024 * 1024)} MB/s"
+                        ))
                     }
                     output.flush()
                 }
