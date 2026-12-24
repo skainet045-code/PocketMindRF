@@ -17,7 +17,8 @@ class AgentPlanner {
         memories: List<MemoryRecord> = emptyList()
     ): String {
         val safeHistory = selectHistory(history)
-        val relevantMemories = rankMemories(memories, userMessage).take(MAX_MEMORIES)
+        // MemoryStore supplies vector-ranked notes; preserve that ranking in the prompt.
+        val relevantMemories = memories.take(MAX_MEMORIES)
         val memoryContext = relevantMemories.joinToString("\n") {
             "- ${sanitize(it.key, 100)}: ${sanitize(it.value, MEMORY_VALUE_CHARS)}"
         }
@@ -57,29 +58,6 @@ class AgentPlanner {
         }
         return selected.asReversed()
     }
-
-    /** Lexical relevance with stable recency tie-breaking; no network or embeddings required. */
-    private fun rankMemories(memories: List<MemoryRecord>, query: String): List<MemoryRecord> {
-        val queryTerms = terms(query)
-        if (queryTerms.isEmpty()) return memories.sortedByDescending { it.timestamp }
-        val ranked = memories.mapIndexed { index, memory ->
-            val memoryTerms = terms("${memory.key} ${memory.value}")
-            val overlap = queryTerms.count { it in memoryTerms }
-            val phraseBonus = if (query.isNotBlank() &&
-                "${memory.key} ${memory.value}".contains(query.trim(), ignoreCase = true)) 3 else 0
-            Triple(memory, overlap * 10 + phraseBonus, index)
-        }.filter { it.second > 0 }
-            .sortedWith(compareByDescending<Triple<MemoryRecord, Int, Int>> { it.second }
-                .thenByDescending { it.first.timestamp }
-                .thenBy { it.third })
-            .map { it.first }
-        // Preserve the prior "show recent notes" behavior when no lexical match exists.
-        return if (ranked.isEmpty()) memories else ranked
-    }
-
-    private fun terms(text: String): Set<String> =
-        Regex("[\\p{L}\\p{N}]{2,}").findAll(text.lowercase())
-            .map { it.value }.toSet()
 
     private fun sanitize(value: String, maxChars: Int): String = value
         .replace("<|", "‹|")
