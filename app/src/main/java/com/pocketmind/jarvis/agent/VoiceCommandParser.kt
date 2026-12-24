@@ -18,9 +18,42 @@ object VoiceCommandParser {
         val toolName = when (normalized) {
             "включи фонарик", "включи вспышку", "зажги фонарик" -> "torch_on"
             "выключи фонарик", "выключи вспышку", "погаси фонарик" -> "torch_off"
-            else -> return null
+            "прочитай уведомления", "покажи уведомления" -> "read_notifications"
+            "открой карты", "запусти карты", "открой навигатор" -> "launch_app"
+            "открой настройки", "запусти настройки" -> "launch_app"
+            "открой калькулятор", "запусти калькулятор" -> "launch_app"
+            else -> null
         }
-        return ToolCall(id = "voice-command-$toolName", name = toolName)
+        if (toolName != null) {
+            val args = when (normalized) {
+                "открой карты", "запусти карты", "открой навигатор" ->
+                    mapOf("package" to "com.google.android.apps.maps")
+                "открой настройки", "запусти настройки" ->
+                    mapOf("package" to "com.android.settings")
+                "открой калькулятор", "запусти калькулятор" ->
+                    mapOf("package" to "com.google.android.calculator")
+                else -> emptyMap()
+            }
+            return ToolCall(id = "voice-command-$toolName", name = toolName, arguments = args)
+        }
+
+        Regex("^(?:позвони|набери)\\s+([+0-9][0-9 ()-]{4,20})$").matchEntire(normalized)?.let { match ->
+            val number = match.groupValues[1].filter { it.isDigit() || it == '+' }
+            if (number.count(Char::isDigit) in 5..15) {
+                return ToolCall("voice-command-dial", "dial_number", mapOf("number" to number))
+            }
+        }
+        Regex("^(?:поставь|установи) будильник на (\\d{1,2}):(\\d{2})$").matchEntire(normalized)?.let { match ->
+            val hour = match.groupValues[1].toIntOrNull() ?: return null
+            val minute = match.groupValues[2].toIntOrNull() ?: return null
+            if (hour in 0..23 && minute in 0..59) {
+                return ToolCall("voice-command-alarm", "set_alarm", mapOf("hour" to hour.toString(), "minute" to minute.toString()))
+            }
+        }
+        Regex("^(?:построй|проложи) маршрут до (.{2,120})$").matchEntire(normalized)?.let { match ->
+            return ToolCall("voice-command-navigation", "navigate", mapOf("destination" to match.groupValues[1].trim()))
+        }
+        return null
     }
 
     /**
