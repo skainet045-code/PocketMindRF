@@ -16,6 +16,8 @@ class EmbeddingModelDownloadWorker(context: Context, params: WorkerParameters) :
         DownloadSupport.download(this, MODEL_URL, model, 4103, "Multilingual E5 small · memory embeddings")
         check(sha256(model) == EXPECTED_SHA256) {
             model.delete()
+            applicationContext.getSharedPreferences("pocketmind_models", Context.MODE_PRIVATE)
+                .edit().remove("embedding_model_sha256").apply()
             "Embedding model SHA-256 mismatch; the downloaded file was rejected."
         }
         applicationContext.getSharedPreferences("pocketmind_models", Context.MODE_PRIVATE)
