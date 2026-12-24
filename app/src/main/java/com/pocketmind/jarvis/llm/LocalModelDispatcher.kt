@@ -53,6 +53,18 @@ class LocalModelDispatcher(context: Context) {
         )
     }
 
+    suspend fun embedText(text: String, prefix: String): FloatArray? = switchLock.withLock {
+        val file = File(appContext.filesDir, "models/${EMBEDDING_MODEL_FILE}")
+        if (!file.isFile || file.length() < MIN_EMBEDDING_MODEL_BYTES) return@withLock null
+        if (!LlamaBridge.isEmbeddingModelLoaded() || loadedPath != file.absolutePath) {
+            if (LlamaBridge.isLoaded()) LlamaBridge.close()
+            loadedPath = null
+            LlamaBridge.loadModel(file, contextSize = 512, threads = 2, embeddingMode = true)
+            loadedPath = file.absolutePath
+        }
+        LlamaBridge.embed(prefix + text.take(3500))
+    }
+
     fun generate(dispatch: ModelDispatch, maxTokens: Int = 256): Flow<String> = flow {
         require(dispatch.supported) { dispatch.note }
         val file = requireNotNull(dispatch.modelFile)
@@ -84,6 +96,8 @@ class LocalModelDispatcher(context: Context) {
     companion object {
         @Volatile private var loadedPath: String? = null
 
+        const val EMBEDDING_MODEL_FILE = "multilingual-e5-small-q8_0.gguf"
+        const val MIN_EMBEDDING_MODEL_BYTES = 100L * 1024L * 1024L
         fun clearLoadedPath() { loadedPath = null }
     }
 }
