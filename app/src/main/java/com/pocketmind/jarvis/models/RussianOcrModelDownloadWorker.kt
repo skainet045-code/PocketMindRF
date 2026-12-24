@@ -3,6 +3,7 @@ package com.pocketmind.jarvis.models
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.googlecode.tesseract.android.TessBaseAPI
 import kotlinx.coroutines.CancellationException
 import java.io.File
 
@@ -13,6 +14,14 @@ class RussianOcrModelDownloadWorker(context: Context, params: WorkerParameters) 
         DownloadSupport.download(this, MODEL_URL, model, 4103, "Tesseract Russian OCR model")
         check(model.isFile && model.length() in MIN_BYTES..MAX_BYTES) {
             "Downloaded Russian OCR data has an unexpected size."
+        }
+        val tesseract = TessBaseAPI()
+        try {
+            check(tesseract.init(File(applicationContext.filesDir, "tesseract").absolutePath, "rus")) {
+                "Tesseract could not initialize rus.traineddata."
+            }
+        } finally {
+            tesseract.end()
         }
         Result.success()
     } catch (error: CancellationException) {
