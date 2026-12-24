@@ -116,6 +116,7 @@ class MainActivity : ComponentActivity() {
             localModel = if (modelLoaded) Readiness.READY else Readiness.UNAVAILABLE,
             nativeInference = if (modelLoaded) Readiness.READY else Readiness.UNAVAILABLE,
             speechRecognition = if (speech.isModelAvailable) Readiness.READY else Readiness.UNAVAILABLE,
+            speechListening = speech.isListening,
             speechOutput = if (tts.isReady) Readiness.READY else Readiness.UNAVAILABLE,
             cameraOcr = Readiness.UNAVAILABLE
         )
