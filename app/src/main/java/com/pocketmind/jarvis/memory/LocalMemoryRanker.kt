@@ -1,0 +1,88 @@
+package com.pocketmind.jarvis.memory
+
+import kotlin.math.sqrt
+
+/**
+ * Offline, deterministic lexical-vector retrieval.
+ *
+ * This is NOT a neural semantic embedding model: it combines hashed token and
+ * character n-gram vectors with lightweight Russian suffix normalization.
+ * It improves matching across inflected word forms without network access or
+ * another resident model, but cannot reliably retrieve true synonyms.
+ */
+object LocalMemoryRanker {
+    private const val DIMENSIONS = 384
+    private const val MIN_SCORE = 0.025f
+
+    fun rank(query: String, memories: List<MemoryRecord>, limit: Int): List<MemoryRecord> {
+        if (memories.isEmpty() || limit <= 0) return emptyList()
+        val queryTerms = terms(query)
+        if (queryTerms.isEmpty()) return emptyList()
+        val queryVector = vector(queryTerms)
+        return memories.mapIndexed { index, memory ->
+            val memoryTerms = terms("${memory.key} ${memory.value}")
+            val overlap = queryTerms.toSet().intersect(memoryTerms.toSet()).size.toFloat()
+            val similarity = cosine(queryVector, vector(memoryTerms))
+            val exactPhrase = if (query.isNotBlank() &&
+                "${memory.key} ${memory.value}".contains(query.trim(), ignoreCase = true)) 0.35f else 0f
+            val score = similarity * 0.7f + overlap.coerceAtMost(4f) * 0.12f + exactPhrase
+            Triple(memory, score, index)
+        }.filter { it.second >= MIN_SCORE }
+            .sortedWith(compareByDescending<Triple<MemoryRecord, Float, Int>> { it.second }
+                .thenByDescending { it.first.timestamp }
+                .thenBy { it.third })
+            .take(limit)
+            .map { it.first }
+    }
+
+    private fun terms(text: String): List<String> =
+        Regex("[\\p{L}\\p{N}]{2,}").findAll(text.lowercase())
+            .map { stem(it.value) }.filter { it.length >= 2 }.toList()
+
+    private fun stem(word: String): String {
+        if (word.length < 5) return word
+        val suffix = RUSSIAN_SUFFIXES.firstOrNull { word.endsWith(it) && word.length - it.length >= 3 }
+        return if (suffix == null) word else word.dropLast(suffix.length)
+    }
+
+    private fun vector(tokens: List<String>): FloatArray {
+        val result = FloatArray(DIMENSIONS)
+        tokens.forEach { token ->
+            addFeature(result, "w:$token", 1.0f)
+            val padded = "^$token$"
+            if (padded.length >= 3) {
+                for (index in 0..padded.length - 3) {
+                    addFeature(result, "c:${padded.substring(index, index + 3)}", 0.28f)
+                }
+            }
+        }
+        return result
+    }
+
+    private fun addFeature(vector: FloatArray, feature: String, weight: Float) {
+        val hash = feature.hashCode()
+        val index = (hash and Int.MAX_VALUE) % DIMENSIONS
+        vector[index] += if (hash and 0x40000000 == 0) weight else -weight
+    }
+
+    private fun cosine(left: FloatArray, right: FloatArray): Float {
+        var dot = 0f
+        var leftNorm = 0f
+        var rightNorm = 0f
+        for (index in left.indices) {
+            dot += left[index] * right[index]
+            leftNorm += left[index] * left[index]
+            rightNorm += right[index] * right[index]
+        }
+        if (leftNorm == 0f || rightNorm == 0f) return 0f
+        return (dot / (sqrt(leftNorm) * sqrt(rightNorm))).coerceIn(0f, 1f)
+    }
+
+    private val RUSSIAN_SUFFIXES = listOf(
+        "иями", "ями", "ами", "его", "ого", "ему", "ому", "ыми", "ими",
+        "аться", "яться", "аться", "ение", "ения", "ений", "остью", "ости",
+        "ать", "ять", "ить", "ыть", "ого", "ему", "ому", "иях", "ах", "ях",
+        "ами", "ями", "ов", "ев", "ей", "ам", "ям", "ом", "ем", "ой", "ий",
+        "ый", "ая", "яя", "ое", "ее", "ые", "ие", "ую", "юю", "а", "я", "ы", "и", "е", "у", "ю"
+    ).distinct().sortedByDescending { it.length }
+}
