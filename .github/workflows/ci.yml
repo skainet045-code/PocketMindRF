@@ -1,7 +1,7 @@
 name: PocketMind Android CI
 on:
   push:
-    branches: [main, feat/hybrid-brain-helio-g99-turbo]
+    branches: [main, feat/hybrid-brain-helio-g99-turbo, fix/ui-model-discovery-web-search]
   pull_request:
     branches: [main, feat/android17-arm64-llama-vosk, feat/hybrid-brain-helio-g99-turbo]
   workflow_dispatch:
