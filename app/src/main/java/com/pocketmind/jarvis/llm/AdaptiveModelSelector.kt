@@ -136,3 +136,67 @@ object AdaptiveModelSelector {
     private const val MB = 1024L * 1024L
     private const val GB = 1024L * MB
 }
+
+
+/** User overrides are always clamped to the automatic safe-memory profile. */
+object ModelRuntimeSettings {
+    private const val PREFS = "pocketmind_performance"
+    private const val KEY_ENABLED = "override_enabled"
+    private const val KEY_THREADS = "cpu_threads"
+    private const val KEY_CONTEXT = "context_tokens"
+
+    fun resolve(context: Context, automatic: ModelRuntimeProfile): ModelRuntimeProfile {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_ENABLED, false)) return automatic
+        val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+        return resolveValues(
+            automatic,
+            prefs.getInt(KEY_THREADS, automatic.decodeThreads),
+            prefs.getInt(KEY_CONTEXT, automatic.contextTokens),
+            cores
+        )
+    }
+
+
+    fun resolveValues(
+        automatic: ModelRuntimeProfile,
+        requestedThreads: Int,
+        requestedContext: Int,
+        availableCores: Int
+    ): ModelRuntimeProfile {
+        val cores = availableCores.coerceAtLeast(1)
+        val threads = requestedThreads.coerceIn(2, 8).coerceAtMost(cores)
+        val safeContext = requestedContext.coerceIn(1024, 8192).coerceAtMost(automatic.contextTokens)
+        return automatic.copy(
+            contextTokens = safeContext,
+            decodeThreads = threads,
+            batchThreads = maxOf(threads, automatic.batchThreads).coerceAtMost(cores)
+        )
+    }
+
+    fun save(context: Context, threads: Int, contextTokens: Int) {
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_ENABLED, true)
+            .putInt(KEY_THREADS, threads.coerceIn(2, 8))
+            .putInt(KEY_CONTEXT, contextTokens.coerceIn(1024, 8192))
+            .apply()
+    }
+
+    fun reset(context: Context) {
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .clear()
+            .apply()
+    }
+
+    fun isEnabled(context: Context): Boolean =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_ENABLED, false)
+
+    fun requestedThreads(context: Context, automatic: ModelRuntimeProfile): Int =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getInt(KEY_THREADS, automatic.decodeThreads)
+
+    fun requestedContext(context: Context, automatic: ModelRuntimeProfile): Int =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getInt(KEY_CONTEXT, automatic.contextTokens)
+}

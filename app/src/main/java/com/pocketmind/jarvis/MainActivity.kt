@@ -57,6 +57,7 @@ import com.pocketmind.jarvis.tasks.TaskCaptureParser
 import com.pocketmind.jarvis.tasks.TaskReminderScheduler
 import com.pocketmind.jarvis.documents.DocumentImportActivity
 import com.pocketmind.jarvis.documents.DocumentTextProcessor
+import com.pocketmind.jarvis.settings.PerformanceSettingsActivity
 import com.pocketmind.jarvis.vision.LocalVisionAnalyzer
 import com.pocketmind.jarvis.voice.AssistantTts
 import com.pocketmind.jarvis.voice.VoskSpeechController
@@ -177,6 +178,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         topBar.addView(webSearchSwitch)
+        topBar.addView(actionButton("PERF", compact = true).apply {
+            setOnClickListener { startActivity(Intent(this@MainActivity, PerformanceSettingsActivity::class.java)) }
+        })
         topBar.addView(actionButton("ДОК", compact = true).apply {
             setOnClickListener { startActivity(Intent(this@MainActivity, DocumentImportActivity::class.java)) }
         })

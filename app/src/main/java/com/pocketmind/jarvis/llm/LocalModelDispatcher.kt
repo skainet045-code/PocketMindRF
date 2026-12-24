@@ -47,6 +47,7 @@ class LocalModelDispatcher(context: Context) {
         val adaptivePreferred = if (manualSelection || choice.isSpecialist) choice.file else null
         val adaptive = AdaptiveModelSelector.select(DeviceCapabilityProfiler.profile(appContext), files, adaptivePreferred)
         val selectedFile = adaptive.file
+        val effectiveRuntime = ModelRuntimeSettings.resolve(appContext, adaptive.runtimeProfile)
         val supported = selectedFile != null
         val prompt = specialize(basePrompt, if (task == ModelTask.VISION) ModelTask.GENERAL else task) +
             if (hasVisionContext) "\n\n" + visionContext +
@@ -63,7 +64,7 @@ class LocalModelDispatcher(context: Context) {
             prompt = prompt,
             note = note,
             supported = supported,
-            runtimeProfile = adaptive.runtimeProfile
+            runtimeProfile = effectiveRuntime
         )
     }
 
@@ -77,7 +78,7 @@ class LocalModelDispatcher(context: Context) {
         }
         val selection = AdaptiveModelSelector.select(DeviceCapabilityProfiler.profile(appContext), listOf(file), file)
         require(selection.file != null) { selection.explanation }
-        val runtime = selection.runtimeProfile
+        val runtime = ModelRuntimeSettings.resolve(appContext, selection.runtimeProfile)
         if (!LlamaBridge.isLoaded() || LlamaBridge.isEmbeddingModelLoaded() ||
             loadedPath != file.absolutePath || loadedRuntimeProfile != runtime) {
             if (LlamaBridge.isLoaded()) LlamaBridge.close()
@@ -117,7 +118,7 @@ class LocalModelDispatcher(context: Context) {
             require(file.isFile && file.extension.equals("gguf", true)) {
                 "Локальная модель исчезла или имеет неверный формат. Откройте «Модели» и проверьте файлы."
             }
-            val runtime = dispatch.runtimeProfile ?: AdaptiveModelSelector.runtimeFor(DeviceCapabilityProfiler.profile(appContext))
+            val runtime = dispatch.runtimeProfile ?: ModelRuntimeSettings.resolve(appContext, AdaptiveModelSelector.runtimeFor(DeviceCapabilityProfiler.profile(appContext)))
             if (!LlamaBridge.isLoaded() || LlamaBridge.isEmbeddingModelLoaded() ||
                 loadedPath != file.absolutePath || loadedRuntimeProfile != runtime) {
                 if (LlamaBridge.isLoaded()) LlamaBridge.close()
