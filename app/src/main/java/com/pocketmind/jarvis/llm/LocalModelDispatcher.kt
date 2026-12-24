@@ -65,7 +65,11 @@ class LocalModelDispatcher(context: Context) {
             LlamaBridge.loadModel(file, contextSize = 512, threads = 2, embeddingMode = true)
             loadedPath = file.absolutePath
         }
-        LlamaBridge.embed(prefix + text.take(3500))
+        val vector = LlamaBridge.embed(prefix + text.take(3500))
+        check(vector.size == EMBEDDING_DIMENSIONS) {
+            "Unexpected E5 vector size: ${vector.size}; expected $EMBEDDING_DIMENSIONS."
+        }
+        vector
     }
 
     fun generate(dispatch: ModelDispatch, maxTokens: Int = 256): Flow<String> = flow {
@@ -102,6 +106,7 @@ class LocalModelDispatcher(context: Context) {
         const val EMBEDDING_MODEL_FILE = "multilingual-e5-small-q8_0.gguf"
         const val MIN_EMBEDDING_MODEL_BYTES = 100L * 1024L * 1024L
         const val EMBEDDING_MODEL_SHA256 = "0c8121ff78e59b264eff9e4744898d1f870e10387acbacc68a2ba0124a220635"
+        const val EMBEDDING_DIMENSIONS = 384
         fun clearLoadedPath() { loadedPath = null }
     }
 }
