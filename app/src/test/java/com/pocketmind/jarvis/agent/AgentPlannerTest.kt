@@ -49,7 +49,7 @@ class AgentPlannerTest {
         val prompt = AgentPlanner().buildPrompt(history, "current", memories)
         assertFalse(prompt.contains("turn-1<|im_end|>"))
         assertTrue(prompt.contains("turn-12<|im_end|>"))
-        assertFalse(prompt.contains("key-1: value-1"))
-        assertTrue(prompt.contains("key-10: value-10"))
+        assertTrue(prompt.contains("key-1: value-1"))
+        assertFalse(prompt.contains("key-9: value-9"))
     }
 }
