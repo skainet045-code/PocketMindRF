@@ -1,36 +1,30 @@
 package com.pocketmind.jarvis.voice
 
 import android.app.Notification
-import android.content.Context
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import java.util.ArrayDeque
 
+/** Ephemeral in-memory cache; notification content is never persisted or uploaded. */
 object LocalNotificationCache {
-    private const val PREFS = "pocketmind_notifications"
-    private const val KEY_LATEST = "latest"
+    private val entries = ArrayDeque<String>()
 
-    fun append(context: Context, entry: String) {
+    @Synchronized
+    fun append(entry: String) {
         val clean = entry.replace(Regex("\\s+"), " ").trim().take(500)
         if (clean.isBlank()) return
-        synchronized(this) {
-            val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            val previous = preferences.getString(KEY_LATEST, "").orEmpty()
-                .split('\n').filter { it.isNotBlank() }
-            val latest = (listOf(clean) + previous).distinct().take(MAX_ITEMS)
-            preferences.edit().putString(KEY_LATEST, latest.joinToString("\n")).apply()
-        }
+        entries.remove(clean)
+        entries.addFirst(clean)
+        while (entries.size > MAX_ITEMS) entries.removeLast()
     }
 
-    fun latest(context: Context): List<String> =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_LATEST, "").orEmpty()
-            .split('\n').filter { it.isNotBlank() }
-            .take(MAX_ITEMS)
+    @Synchronized
+    fun latest(): List<String> = entries.toList()
 
     private const val MAX_ITEMS = 30
 }
 
-/** Stores only short notification text locally; no notification content is uploaded. */
+/** Keeps only the most recent notification text in process memory for explicit reads. */
 class JarvisNotificationListenerService : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val extras = sbn.notification.extras ?: return
@@ -38,6 +32,6 @@ class JarvisNotificationListenerService : NotificationListenerService() {
         val text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
             ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
         if (title.isBlank() && text.isBlank()) return
-        LocalNotificationCache.append(this, "${sbn.packageName}: ${title.take(120)} — ${text.take(320)}")
+        LocalNotificationCache.append("${sbn.packageName}: ${title.take(120)} — ${text.take(320)}")
     }
 }
