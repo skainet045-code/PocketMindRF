@@ -10,6 +10,7 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
@@ -182,6 +183,7 @@ class ModelsActivity : ComponentActivity() {
             text = "Удалить модель семантической памяти"
             setOnClickListener {
                 workManager.cancelUniqueWork(EmbeddingModelDownloadWorker.UNIQUE_WORK)
+                workManager.cancelUniqueWork(MemoryIndexingWorker.UNIQUE_WORK)
                 File(filesDir, "models/" + EmbeddingModelDownloadWorker.MODEL_FILE).delete()
                 getSharedPreferences("pocketmind_models", MODE_PRIVATE).edit()
                     .remove("embedding_model_sha256").apply()
@@ -190,7 +192,7 @@ class ModelsActivity : ComponentActivity() {
             }
         })
         layout.addView(Button(this).apply { text = "Назад"; setOnClickListener { finish() } })
-        setContentView(layout)
+        setContentView(ScrollView(this).apply { addView(layout) })
         observe(ModelDownloadWorker.UNIQUE_WORK, qwenProgress)
         observe(VoskModelDownloadWorker.UNIQUE_WORK, voskProgress)
         observe(EmbeddingModelDownloadWorker.UNIQUE_WORK, embeddingProgress)
