@@ -40,6 +40,20 @@ class ChatTemplateResolverTest {
         assertEquals(ChatTemplateFamily.CHATML, qwen.family)
     }
 
+    @Test fun wrapsPlainRagPromptAsUserTurn() {
+        val wrapped = ChatTemplateResolver.ensureChatMl("Question with retrieved web excerpts")
+        assertTrue(wrapped.startsWith("<|im_start|>user\n"))
+        assertTrue(wrapped.contains("Question with retrieved web excerpts<|im_end|>"))
+        assertTrue(wrapped.endsWith("<|im_start|>assistant\n"))
+    }
+
+    @Test fun preservesSpecializationPreambleInsideSystemMessage() {
+        val prompt = "Developer instruction\n\n<|im_start|>system\nYou are JARVIS.<|im_end|>\n" +
+            "<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n"
+        val normalized = ChatTemplateResolver.ensureChatMl(prompt)
+        assertTrue(normalized.contains("<|im_start|>system\nDeveloper instruction\n\nYou are JARVIS."))
+    }
+
     @Test fun rendersChatMlTranscriptAsGemmaTurns() {
         val chatMl = "<|im_start|>system\nТы Джарвис.<|im_end|>\n" +
             "<|im_start|>user\nПривет<|im_end|>\n<|im_start|>assistant\n"
