@@ -137,7 +137,7 @@ class AndroidToolExecutor(private val context: Context) {
                 ToolResult(false, "Не удалось открыть настройки уведомлений: ${error.message}")
             }
         }
-        val latest = LocalNotificationCache.latest(context)
+        val latest = LocalNotificationCache.latest()
         return if (latest.isEmpty()) {
             ToolResult(true, "Новых сохранённых уведомлений пока нет.")
         } else {
