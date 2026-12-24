@@ -1,9 +1,11 @@
 package com.pocketmind.jarvis.llm
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -37,7 +39,7 @@ object LlamaBridge {
         }
         close()
         awaitClose { }
-    }
+    }.buffer(Channel.UNLIMITED)
 
     fun isLoaded() = loaded
     suspend fun close() = withContext(Dispatchers.IO) {
