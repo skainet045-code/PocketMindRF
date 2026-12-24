@@ -2,6 +2,7 @@ package com.pocketmind.jarvis.llm
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatTemplateResolverTest {
@@ -37,6 +38,14 @@ class ChatTemplateResolverTest {
         assertEquals(ChatTemplateFamily.GEMMA, gemma.family)
         assertEquals(TemplateDetectionSource.FILENAME_FALLBACK, gemma.source)
         assertEquals(ChatTemplateFamily.CHATML, qwen.family)
+    }
+
+    @Test fun rendersChatMlTranscriptAsGemmaTurns() {
+        val chatMl = "<|im_start|>system\nТы Джарвис.<|im_end|>\n" +
+            "<|im_start|>user\nПривет<|im_end|>\n<|im_start|>assistant\n"
+        val gemma = ChatTemplateResolver.renderGemmaFromChatMl(chatMl)
+        assertTrue(gemma.contains("<start_of_turn>user\nТы Джарвис.\n\nПривет<end_of_turn>\n"))
+        assertTrue(gemma.endsWith("<start_of_turn>model\n"))
     }
 
     @Test fun unknownMetadataDoesNotGuessFromFilename() {
