@@ -15,7 +15,7 @@
 
 The Android 17 API 37 package was unavailable in the GitHub Actions SDK repository. Also, Android API 37 requires AGP 9.1.1 / Gradle 9.3.1, while API 36 requires AGP 8.9.1 / Gradle 8.11.1. To honor the requested Gradle 8.10.2 and AGP 8.7+ toolchain, this branch builds against stable API 35. It is compatible with Android 17 devices, but it does not opt into API-36/37-only target behavior changes. Raise the SDK and toolchain together when that becomes an explicit requirement.
 
-The branch includes wrapper bootstrap scripts and gradle-wrapper.properties. First CI run generates the official Gradle 8.10.2 wrapper JAR and replaces the bootstrap scripts. After that, run: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug.
+The repository now includes the official Gradle 8.10.2 wrapper scripts, properties and wrapper JAR. Build and verify locally with: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug. The GitHub Actions workflow installs the pinned Android SDK/NDK toolchain, runs these checks, and publishes the ARM64 debug APK as a workflow artifact.
 
 ## Native inference
 
