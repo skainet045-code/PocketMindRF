@@ -18,6 +18,7 @@ object LlamaBridge {
 
     private external fun nativeLoadModel(path: String, contextSize: Int, threads: Int): String?
     private external fun nativeGenerate(prompt: String, maxTokens: Int, callback: TokenCallback): String?
+    private external fun nativeBeginGeneration()
     private external fun nativeCancel()
     private external fun nativeClose()
 
@@ -34,7 +35,7 @@ object LlamaBridge {
     fun generate(prompt: String, maxTokens: Int = 256): Flow<String> = callbackFlow {
         check(loaded) { "Сначала загрузите GGUF-модель." }
         require(prompt.isNotBlank()) { "Запрос пуст." }
-        val worker = Thread({
+        // Reset cancellation before the worker starts, so an immediate Stop cannot be lost.\n        nativeBeginGeneration()\n        val worker = Thread({
             val error = runCatching {
                 nativeGenerate(prompt, maxTokens.coerceIn(1, 512), TokenCallback { trySend(it) })
             }.getOrElse { it.message ?: "Ошибка генерации." }
