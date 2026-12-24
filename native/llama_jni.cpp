@@ -17,7 +17,7 @@ constexpr const char *TAG = "PocketMindLLM";
 constexpr int32_t CONTEXT_TOKENS = 8192;
 constexpr int32_t MAX_PROMPT_TOKENS = 7168;
 int32_t g_batch_tokens = 256;
-constexpr int32_t MAX_GENERATION_TOKENS = 512;
+constexpr int32_t MAX_GENERATION_TOKENS = 384;
 std::mutex g_mutex;
 std::atomic<uint64_t> g_generation_id{0};
 std::atomic<uint64_t> g_cancelled_generation{0};
@@ -30,24 +30,64 @@ llama_context *g_context = nullptr;
 llama_sampler *g_sampler = nullptr;
 bool g_backend_initialized = false;
 bool g_embedding_mode = false;
-std::vector<llama_token> g_cached_prompt_tokens;
 
 void release_model() {
     if (g_sampler) { llama_sampler_free(g_sampler); g_sampler = nullptr; }
     if (g_context) { llama_free(g_context); g_context = nullptr; }
     if (g_model) { llama_model_free(g_model); g_model = nullptr; }
     g_embedding_mode = false;
-    g_cached_prompt_tokens.clear();
+}
+void append_utf8(std::string &out, uint32_t cp) {
+    if (cp <= 0x7f) out.push_back(static_cast<char>(cp));
+    else if (cp <= 0x7ff) { out.push_back(static_cast<char>(0xc0 | (cp >> 6))); out.push_back(static_cast<char>(0x80 | (cp & 0x3f))); }
+    else if (cp <= 0xffff) { out.push_back(static_cast<char>(0xe0 | (cp >> 12))); out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3f))); out.push_back(static_cast<char>(0x80 | (cp & 0x3f))); }
+    else { out.push_back(static_cast<char>(0xf0 | (cp >> 18))); out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3f))); out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3f))); out.push_back(static_cast<char>(0x80 | (cp & 0x3f))); }
 }
 std::string from_java(JNIEnv *env, jstring value) {
     if (!value) return {};
-    const char *chars = env->GetStringUTFChars(value, nullptr);
+    const jsize length = env->GetStringLength(value);
+    const jchar *chars = env->GetStringChars(value, nullptr);
     if (!chars) return {};
-    std::string result(chars);
-    env->ReleaseStringUTFChars(value, chars);
+    std::string result;
+    result.reserve(static_cast<size_t>(length) * 3);
+    for (jsize i = 0; i < length; ++i) {
+        uint32_t cp = chars[i];
+        if (cp >= 0xd800 && cp <= 0xdbff && i + 1 < length && chars[i + 1] >= 0xdc00 && chars[i + 1] <= 0xdfff)
+            cp = 0x10000 + (((cp - 0xd800) << 10) | (chars[++i] - 0xdc00));
+        else if (cp >= 0xd800 && cp <= 0xdfff) cp = 0xfffd;
+        append_utf8(result, cp);
+    }
+    env->ReleaseStringChars(value, chars);
     return result;
 }
-jstring to_java(JNIEnv *env, const std::string &value) { return env->NewStringUTF(value.c_str()); }
+jstring to_java(JNIEnv *env, const std::string &value) {
+    std::vector<jchar> utf16;
+    utf16.reserve(value.size());
+    size_t i = 0;
+    while (i < value.size()) {
+        const uint8_t lead = static_cast<uint8_t>(value[i]);
+        uint32_t cp = 0xfffd;
+        size_t length = 1;
+        if (lead <= 0x7f) cp = lead;
+        else if (lead >= 0xc2 && lead <= 0xdf) { cp = lead & 0x1f; length = 2; }
+        else if (lead >= 0xe0 && lead <= 0xef) { cp = lead & 0x0f; length = 3; }
+        else if (lead >= 0xf0 && lead <= 0xf4) { cp = lead & 0x07; length = 4; }
+        bool valid = i + length <= value.size();
+        if (valid && length > 1) for (size_t j = 1; j < length; ++j) {
+            const uint8_t next = static_cast<uint8_t>(value[i + j]);
+            if ((next & 0xc0) != 0x80) { valid = false; break; }
+            cp = (cp << 6) | (next & 0x3f);
+        }
+        if (valid && length == 3) { const uint8_t second = static_cast<uint8_t>(value[i + 1]); valid = !(lead == 0xe0 && second < 0xa0) && !(lead == 0xed && second >= 0xa0); }
+        if (valid && length == 4) { const uint8_t second = static_cast<uint8_t>(value[i + 1]); valid = !(lead == 0xf0 && second < 0x90) && !(lead == 0xf4 && second >= 0x90); }
+        if (!valid || cp > 0x10ffff) { cp = 0xfffd; length = 1; }
+        i += length;
+        if (cp <= 0xffff) utf16.push_back(static_cast<jchar>(cp));
+        else { cp -= 0x10000; utf16.push_back(static_cast<jchar>(0xd800 + (cp >> 10))); utf16.push_back(static_cast<jchar>(0xdc00 + (cp & 0x3ff))); }
+    }
+    static const jchar empty = 0;
+    return env->NewString(utf16.empty() ? &empty : utf16.data(), static_cast<jsize>(utf16.size()));
+}
 
 // JNI calls originate from the Java-created inference worker, so this JNIEnv
 // is already attached. Send complete UTF-8 code-point sequences as byte arrays;
@@ -189,7 +229,9 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
 
     const llama_vocab *vocab = llama_model_get_vocab(g_model);
     std::vector<llama_token> tokens(std::max<size_t>(64, prompt.size() + 8));
-    const int32_t prompt_limit = std::min(MAX_PROMPT_TOKENS, static_cast<int32_t>(llama_n_ctx(g_context)) - 1);
+    const int32_t context_size = static_cast<int32_t>(llama_n_ctx(g_context));
+    const int32_t reserved_generation = std::min(MAX_GENERATION_TOKENS, context_size / 4);
+    const int32_t prompt_limit = std::min(MAX_PROMPT_TOKENS, context_size - reserved_generation);
     int32_t count = llama_tokenize(vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
                                    tokens.data(), static_cast<int32_t>(tokens.size()), true, false);
     if (count < 0) {
@@ -203,30 +245,15 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
     if (count <= 0 || count > prompt_limit)
         return fail(env, "Prompt exceeds the model context input budget.");
     tokens.resize(static_cast<size_t>(count));
-    // Reuse the longest unchanged prompt prefix (normally the system prompt).
-    // Re-decode the final shared token so the logits are refreshed after KV truncation.
+    // Start each user turn from an empty KV memory and position zero.
     llama_memory_t memory = llama_get_memory(g_context);
-    size_t common_prefix = 0;
-    const size_t comparable = std::min(tokens.size(), g_cached_prompt_tokens.size());
-    while (common_prefix < comparable && tokens[common_prefix] == g_cached_prompt_tokens[common_prefix]) {
-        ++common_prefix;
-    }
-    size_t reuse_prefix = common_prefix > 0 ? common_prefix - 1 : 0;
-    if (reuse_prefix == 0 || g_cached_prompt_tokens.empty()) {
-        llama_memory_clear(memory, true);
-        reuse_prefix = 0;
-    } else if (!llama_memory_seq_rm(memory, 0, static_cast<llama_pos>(reuse_prefix), -1)) {
-        // If the backend cannot truncate a partial sequence safely, fall back to a clean prefill.
-        llama_memory_clear(memory, true);
-        reuse_prefix = 0;
-    }
+    llama_memory_clear(memory, true);
     llama_sampler_reset(g_sampler);
 
     std::unique_ptr<llama_batch_ext, decltype(&llama_batch_ext_free)> batch(
             llama_batch_ext_init(g_context), llama_batch_ext_free);
     if (!batch) {
         llama_memory_clear(memory, true);
-        g_cached_prompt_tokens.clear();
         return fail(env, "Не удалось выделить llama batch.");
     }
 
@@ -234,7 +261,6 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
     for (int32_t offset = static_cast<int32_t>(reuse_prefix); offset < count; offset += g_batch_tokens) {
         if (generation_cancelled(generation_id)) {
             llama_memory_clear(memory, true);
-            g_cached_prompt_tokens.clear();
             return nullptr;
         }
         llama_batch_ext_clear(batch.get());
@@ -243,14 +269,12 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
             const int32_t index = llama_batch_ext_add_token(batch.get(), 0, tokens[offset + i]);
             if (index < 0) {
                 llama_memory_clear(memory, true);
-                g_cached_prompt_tokens.clear();
                 return fail(env, "Не удалось добавить токен промпта в batch.");
             }
             const llama_pos token_position = position++;
             if (!llama_batch_ext_set_pos(batch.get(), index, &token_position) ||
                 !llama_batch_ext_set_output_logits(batch.get(), index, offset + i == count - 1)) {
                 llama_memory_clear(memory, true);
-                g_cached_prompt_tokens.clear();
                 return fail(env, "Не удалось настроить позицию/logits токена промпта.");
             }
         }
@@ -259,18 +283,15 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
         if (decode_result != 0) {
             __android_log_print(ANDROID_LOG_ERROR, TAG, "Prompt prefill failed: %d", decode_result);
             llama_memory_clear(memory, true);
-            g_cached_prompt_tokens.clear();
             return fail(env, decode_result == 1
                     ? "Недостаточно места в KV-кэше для промпта. Уменьшите историю чата."
                     : "llama_process завершился ошибкой при обработке промпта.");
         }
     }
-    g_cached_prompt_tokens = tokens;
 
     const int32_t available_tokens = static_cast<int32_t>(llama_n_ctx(g_context)) - count;
     if (available_tokens <= 0) {
         llama_memory_clear(memory, true);
-        g_cached_prompt_tokens.clear();
         return fail(env, "Prompt fills the entire model context; shorten the chat history.");
     }
     const int32_t limit = std::clamp(max_tokens, 1, std::min(MAX_GENERATION_TOKENS, available_tokens));
@@ -314,7 +335,6 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
         if (decode_result != 0) {
             __android_log_print(ANDROID_LOG_ERROR, TAG, "Token decode failed at %d: %d", i, decode_result);
             llama_memory_clear(memory, true);
-            g_cached_prompt_tokens.clear();
             return fail(env, "llama_process завершился ошибкой во время генерации токена.");
         }
     }

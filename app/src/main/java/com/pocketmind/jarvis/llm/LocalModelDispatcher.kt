@@ -111,7 +111,7 @@ class LocalModelDispatcher(context: Context) {
         vector
     }
 
-    fun generate(dispatch: ModelDispatch, maxTokens: Int = 256): Flow<GenerationEvent> = flow {
+    fun generate(dispatch: ModelDispatch, maxTokens: Int = 384): Flow<GenerationEvent> = flow {
         require(dispatch.supported) { dispatch.note }
         val file = requireNotNull(dispatch.modelFile)
         switchLock.withLock {

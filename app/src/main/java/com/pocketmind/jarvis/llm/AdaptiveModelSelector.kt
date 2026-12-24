@@ -94,7 +94,7 @@ object AdaptiveModelSelector {
         // This avoids treating a temporarily busy 8 GB phone as a 4 GB device.
         val tierContext = when {
             total >= 12L * GB -> 8192
-            total >= 7L * GB -> 4096
+            total >= 7L * GB -> 1536
             else -> 1536
         }
         val memoryContextCap = when {
@@ -120,12 +120,9 @@ object AdaptiveModelSelector {
             contextTokens = context,
             decodeThreads = decodeThreads,
             batchThreads = batchThreads,
-            batchTokens = when {
-                constrained -> 256
-                available >= 12L * GB -> 1024
-                available >= 6L * GB -> 512
-                else -> 256
-            },
+            batchTokens = if (constrained || total < 12L * GB) 256
+                else if (available >= 12L * GB) 1024
+                else 512,
             ubatchTokens = if (available >= 12L * GB && !constrained) 512 else 256
         )
     }

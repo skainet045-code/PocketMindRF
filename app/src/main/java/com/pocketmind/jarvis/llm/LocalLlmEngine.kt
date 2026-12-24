@@ -22,7 +22,7 @@ object LocalLlmEngine {
         loadedModelName = if (embeddingMode) "" else modelFile.name
     }
 
-    fun generate(prompt: String, maxTokens: Int = 256): Flow<GenerationEvent> = flow {
+    fun generate(prompt: String, maxTokens: Int = 384): Flow<GenerationEvent> = flow {
         val metadata = LlamaBridge.chatTemplateMetadata()
         val template = ChatTemplateResolver.resolve(loadedModelName, metadata)
         val chatMlPrompt = ChatTemplateResolver.ensureChatMl(prompt)

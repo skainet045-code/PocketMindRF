@@ -40,6 +40,13 @@ class ChatTemplateResolverTest {
         assertEquals(ChatTemplateFamily.CHATML, qwen.family)
     }
 
+    @Test fun plainPromptGetsDefaultRussianSystemAndChatMlTurns() {
+        val wrapped = ChatTemplateResolver.ensureChatMl("Привет")
+        assertTrue(wrapped.startsWith("<|im_start|>system\\nТы — Джарвис, полезный ИИ-помощник. Отвечай кратко и по-русски.<|im_end|>"))
+        assertTrue(wrapped.contains("<|im_start|>user\\nПривет<|im_end|>"))
+        assertTrue(wrapped.endsWith("<|im_start|>assistant\\n"))
+    }
+
     @Test fun wrapsPlainRagPromptAsUserTurn() {
         val wrapped = ChatTemplateResolver.ensureChatMl("Question with retrieved web excerpts")
         assertTrue(wrapped.startsWith("<|im_start|>user\n"))
