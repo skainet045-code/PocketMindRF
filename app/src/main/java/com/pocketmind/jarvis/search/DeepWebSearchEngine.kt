@@ -47,6 +47,7 @@ class OkHttpSearchTransport(
         var current = url
         repeat(MAX_REDIRECTS + 1) { redirect ->
             val parsed = runCatching { HttpUrl.get(current) }.getOrElse { throw IOException("Некорректный URL источника.") }
+            if (parsed.scheme != "https") throw IOException("Для веб-поиска разрешён только HTTPS.")
             validatePublicHost(parsed.host())
             val request = Request.Builder()
                 .url(parsed)
