@@ -191,6 +191,11 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeBeginGeneration(JNIEnv *, jobject) {
+    g_cancel_requested.store(false, std::memory_order_relaxed);
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeCancel(JNIEnv *, jobject) {
     g_cancel_requested.store(true, std::memory_order_relaxed);
 }
