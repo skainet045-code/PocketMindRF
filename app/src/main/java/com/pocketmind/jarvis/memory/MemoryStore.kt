@@ -47,15 +47,14 @@ class MemoryStore(context: Context) {
     }
 
     @Synchronized fun recall(query: String, limit: Int = 8): List<MemoryRecord> {
-        val needle = query.trim().lowercase()
         val items = readArray(KEY_MEMORIES)
-        return (0 until items.length()).mapNotNull { index ->
+        val records = (0 until items.length()).mapNotNull { index ->
             runCatching {
                 val item = items.getJSONObject(index)
                 MemoryRecord(item.optString("key"), item.optString("value"), item.optLong("timestamp"))
             }.getOrNull()
-        }.filter { needle.isEmpty() || it.key.lowercase().contains(needle) || it.value.lowercase().contains(needle) }
-            .takeLast(limit.coerceIn(1, 20))
+        }
+        return LocalMemoryRanker.rank(query, records, limit.coerceIn(1, 20))
     }
 
     @Synchronized fun learnFromResult(action: String, result: String, success: Boolean) {
