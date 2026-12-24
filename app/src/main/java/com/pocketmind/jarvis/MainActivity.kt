@@ -87,7 +87,7 @@ class MainActivity : Activity() {
                     .getString("selected_model_path", null)
                     ?: error("Сначала загрузите или выберите GGUF на экране «Модели».")
                 if (!LlamaBridge.isLoaded()) LlamaBridge.loadModel(File(modelPath), contextSize = 4096, threads = 4)
-                val prompt = planner.buildPrompt(memory.recent().dropLast(1), userText)
+                val prompt = planner.buildPrompt(memory.recent().dropLast(1), userText, memory.recall(userText))
                 val answer = StringBuilder()
                 appendTranscript("JARVIS: ")
                 LlamaBridge.generate(prompt, 256).collect { token ->
@@ -96,6 +96,7 @@ class MainActivity : Activity() {
                 }
                 appendTranscript("\n\n")
                 memory.append("assistant", answer.toString())
+                memory.learnFromResult("local_llm_reply", "Generated ${answer.length} characters", answer.isNotBlank())
                 tts.speak(answer.toString())
             } catch (error: Exception) {
                 appendTranscript("\nОшибка: ${error.message}\n\n")
