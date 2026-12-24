@@ -66,7 +66,7 @@ class ChatTemplateResolverTest {
         val prompt = "Developer instruction\n\n<|im_start|>system\nYou are JARVIS.<|im_end|>\n" +
             "<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n"
         val normalized = ChatTemplateResolver.ensureChatMl(prompt)
-        assertTrue(normalized.contains("<|im_start|>system\nDeveloper instruction\n\nYou are JARVIS."))
+        assertTrue(normalized.contains("<|im_start|>system\nТы — Джарвис, полезный ИИ-помощник. Отвечай кратко и по-русски.\n\nDeveloper instruction\n\nYou are JARVIS."))
     }
 
     @Test fun rendersChatMlTranscriptAsGemmaTurns() {
