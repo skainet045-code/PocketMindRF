@@ -346,6 +346,10 @@ class ModelsActivity : ComponentActivity() {
                     consent.setOnCheckedChangeListener { _, checked -> isEnabled = checked }
                     setOnClickListener {
                         if (!consent.isChecked) return@setOnClickListener
+                        if (requiresGemmaConsent) {
+                            getSharedPreferences("pocketmind_models", MODE_PRIVATE).edit()
+                                .putBoolean("gemma_terms_accepted_${model.id}", true).apply()
+                        }
                         val workName = "pocketmind-model-${model.id}"
                         val request = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
                             .setInputData(workDataOf(ModelDownloadWorker.INPUT_MODEL_ID to model.id))
