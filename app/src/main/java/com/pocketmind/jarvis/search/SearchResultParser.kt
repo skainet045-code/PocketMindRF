@@ -106,7 +106,7 @@ object SearchResultParser {
             !key.startsWith("utm_") && key !in trackingParameters
         }.joinToString("&")
         return runCatching {
-            URI(scheme, uri.userInfo, host, port, uri.path?.ifBlank { "/" } ?: "/", cleanQuery.ifBlank { null }, null)
+            URI(scheme, uri.userInfo, host, port, uri.path?.ifBlank { "/" } ?: "/", cleanQuery.takeIf { it.isNotBlank() }, null)
                 .normalize().toASCIIString()
         }.getOrNull()
     }
