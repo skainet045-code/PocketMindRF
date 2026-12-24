@@ -47,12 +47,12 @@ class OkHttpSearchTransport(
                 if (response.isRedirect) {
                     if (redirect >= MAX_REDIRECTS) throw IOException("Слишком много перенаправлений.")
                     val location = response.header("Location") ?: throw IOException("Пустой адрес перенаправления.")
-                    current = response.request().url().resolve(location)?.toString()
+                    current = response.request.url.resolve(location)?.toString()
                         ?: throw IOException("Некорректный адрес перенаправления.")
-                    validatePublicHost(HttpUrl.get(current).host())
+                    validatePublicHost(HttpUrl.get(current).host)
                 } else {
-                    if (!response.isSuccessful) throw IOException("HTTP ${response.code()}")
-                    val body = response.body() ?: throw IOException("Пустой ответ сайта.")
+                    if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+                    val body = response.body ?: throw IOException("Пустой ответ сайта.")
                     val output = ByteArrayOutputStream()
                     body.byteStream().use { input ->
                         val buffer = ByteArray(8192)
@@ -99,16 +99,17 @@ class OkHttpSearchTransport(
 class DeepWebSearchEngine(
     private val transport: SearchHttpTransport = OkHttpSearchTransport()
 ) {
-    suspend fun search(query: String): DeepWebSearchResult {
+    suspend fun search(query: String, isEnabled: () -> Boolean = { true }): DeepWebSearchResult {
         require(query.isNotBlank()) { "Введите поисковый запрос." }
+        check(isEnabled()) { "Веб-поиск выключен." }
         val safeQuery = query.trim().take(MAX_QUERY_CHARS)
         val encoded = URLEncoder.encode(safeQuery, StandardCharsets.UTF_8.name())
         val ddgUrl = "https://lite.duckduckgo.com/lite/?q=$encoded"
         val wikipediaUrl = "https://ru.wikipedia.org/w/api.php?action=query&list=search&srsearch=$encoded&format=json&utf8=1&srlimit=8"
 
         val (ddgHtml, wikiJson) = coroutineScope {
-            val ddg = async { runCatching { transport.get(ddgUrl) }.getOrNull() }
-            val wiki = async { runCatching { transport.get(wikipediaUrl) }.getOrNull() }
+            val ddg = async { runCatching { check(isEnabled()); transport.get(ddgUrl) }.getOrNull() }
+            val wiki = async { runCatching { check(isEnabled()); transport.get(wikipediaUrl) }.getOrNull() }
             ddg.await() to wiki.await()
         }
         val candidates = buildList {
@@ -125,6 +126,7 @@ class DeepWebSearchEngine(
             candidates.map { source ->
                 async {
                     runCatching {
+                        check(isEnabled()) { "Веб-поиск выключен." }
                         val html = transport.get(source.url)
                         val excerpt = SearchResultParser.extractMainText(html, source.url, MAX_EXCERPT_CHARS)
                         if (excerpt.isBlank()) null else RetrievedPage(source.title, source.url, excerpt)
