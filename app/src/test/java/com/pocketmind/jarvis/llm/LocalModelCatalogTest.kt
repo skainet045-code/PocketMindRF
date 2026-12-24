@@ -4,12 +4,18 @@ import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class LocalModelCatalogTest {
+    @get:Rule val temporaryFolder = TemporaryFolder()
+
+    private fun model(name: String): File = temporaryFolder.newFile(name)
+
     @Test fun prefersCodingSpecialistWhenInstalled() {
-        val main = File("/models/qwen-instruct.gguf")
-        val coder = File("/models/qwen-coder.gguf")
+        val main = model("qwen-instruct.gguf")
+        val coder = model("qwen-coder.gguf")
         val choice = LocalModelCatalog.resolve(ModelTask.CODING, listOf(main, coder), main.path)
         assertEquals(coder, choice.file)
         assertEquals(ModelFamily.CODING, choice.family)
@@ -17,7 +23,7 @@ class LocalModelCatalogTest {
     }
 
     @Test fun fallsBackToSelectedModelWhenNoSpecialistExists() {
-        val main = File("/models/main.gguf")
+        val main = model("main.gguf")
         val choice = LocalModelCatalog.resolve(ModelTask.TRANSLATION, listOf(main), main.path)
         assertEquals(main, choice.file)
         assertFalse(choice.isSpecialist)
@@ -25,20 +31,22 @@ class LocalModelCatalogTest {
     }
 
     @Test fun ignoresMissingOrNonGgufSelectedFiles() {
-        val valid = File("/models/main.gguf")
-        val choice = LocalModelCatalog.resolve(ModelTask.GENERAL, listOf(valid), "/models/missing.gguf")
+        val valid = model("main.gguf")
+        val choice = LocalModelCatalog.resolve(ModelTask.GENERAL, listOf(valid), temporaryFolder.root.resolve("missing.gguf").path)
         assertEquals(valid, choice.file)
     }
 
     @Test fun visionNeverPretendsTextModelCanReadImages() {
-        val main = File("/models/main.gguf")
+        val main = model("main.gguf")
         val choice = LocalModelCatalog.resolve(ModelTask.VISION, listOf(main), main.path)
         assertEquals(null, choice.file)
         assertTrue(choice.explanation.contains("мультимодального"))
     }
 
     @Test fun installedModelsAreFilteredAndSorted() {
-        val files = listOf(File("/models/z.gguf"), File("/models/a.GGUF"), File("/models/readme.txt"))
-        assertEquals(listOf("a.GGUF", "z.gguf"), LocalModelCatalog.installed(files).map { it.name })
+        val z = model("z.gguf")
+        val a = model("a.GGUF")
+        val txt = model("readme.txt")
+        assertEquals(listOf("a.GGUF", "z.gguf"), LocalModelCatalog.installed(listOf(z, txt, a)).map { it.name })
     }
 }
