@@ -1,0 +1,17 @@
+# Offline multi-model routing
+
+PocketMind's `all` profile uses one resident GGUF model at a time. The JNI bridge owns a single llama.cpp context, so model switching is serialized and the previous context is closed before another file is loaded. This is intentional for phones with limited RAM.
+
+## Current task profiles
+
+- General chat: the selected local GGUF (Qwen is the default download).
+- Translation: a translation instruction profile; if a matching local specialist file is installed, filenames containing `translate`, `translation`, `nllb`, or `madlad` are preferred. Otherwise the selected model is used.
+- Coding: a coding instruction profile; filenames containing `coder`, `code`, `starcoder`, or `deepseek` are preferred. Otherwise the selected model is used.
+- Memory: uses the existing on-device MemoryStore context and an instruction that prohibits inventing remembered facts.
+- Vision: explicitly gated as unavailable. The current JNI interface accepts text prompts only; image understanding requires a separate multimodal model/runtime and image preprocessing path. The app must not claim that an image was analyzed.
+
+Optional specialist GGUF files can be imported through the existing Models screen. They remain in the app-private `files/models` directory and are selected on demand by filename. They are never bundled into the APK and no inference request is sent to a remote service.
+
+## Limits and next work
+
+Task routing and prompt profiles are integrated, but specialist model quality depends on the actual imported weights and their licenses. Translation and coding currently fall back to the selected model when no specialist is installed. A true vision implementation needs a compatible multimodal GGUF plus a tested JNI image-input API; this is not yet implemented. Device RAM, speed, battery, and thermal behavior still require testing on a physical Galaxy A15.
