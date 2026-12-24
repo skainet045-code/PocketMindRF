@@ -39,7 +39,7 @@ object VoiceCommandParser {
 
         Regex("^(?:позвони|набери)\\s+([+0-9][0-9 ()-]{4,20})$").matchEntire(normalized)?.let { match ->
             val number = match.groupValues[1].filter { it.isDigit() || it == '+' }
-            if (number.count(Char::isDigit) in 5..15) {
+            if (number.count { it.isDigit() } in 5..15) {
                 return ToolCall("voice-command-dial", "dial_number", mapOf("number" to number))
             }
         }
