@@ -14,6 +14,7 @@ class VoskSpeechController(context: Context) {
     private var model: Model? = null
     private var recognizer: Recognizer? = null
     private var speechService: SpeechService? = null
+    val isListening: Boolean get() = speechService != null
 
     /** True only when the expected offline model directory is present on disk. */
     val isModelAvailable: Boolean
