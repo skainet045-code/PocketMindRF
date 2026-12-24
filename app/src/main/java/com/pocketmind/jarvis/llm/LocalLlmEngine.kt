@@ -25,9 +25,11 @@ object LocalLlmEngine {
     fun generate(prompt: String, maxTokens: Int = 256): Flow<GenerationEvent> = flow {
         val metadata = LlamaBridge.chatTemplateMetadata()
         val template = ChatTemplateResolver.resolve(loadedModelName, metadata)
+        val chatMlPrompt = ChatTemplateResolver.ensureChatMl(prompt)
         val formattedPrompt = when (template.family) {
-            ChatTemplateFamily.GEMMA -> ChatTemplateResolver.renderGemmaFromChatMl(prompt)
-            ChatTemplateFamily.CHATML, ChatTemplateFamily.LLAMA_DEFAULT, ChatTemplateFamily.UNKNOWN -> prompt
+            ChatTemplateFamily.GEMMA -> ChatTemplateResolver.renderGemmaFromChatMl(chatMlPrompt)
+            ChatTemplateFamily.CHATML -> chatMlPrompt
+            ChatTemplateFamily.LLAMA_DEFAULT, ChatTemplateFamily.UNKNOWN -> prompt
         }
         emitAll(LlamaBridge.generate(formattedPrompt, maxTokens))
     }
