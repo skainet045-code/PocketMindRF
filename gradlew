@@ -6,7 +6,7 @@ WRAPPER_JAR="$APP_HOME/gradle/wrapper/gradle-wrapper.jar"
 if [ -f "$WRAPPER_JAR" ]; then
   exec java -classpath "$WRAPPER_JAR" org.gradle.wrapper.GradleWrapperMain "$@"
 fi
-VERSION=8.11.1
+VERSION=8.10.2
 GRADLE_HOME="${GRADLE_USER_HOME:-$HOME/.gradle}/pocketmind-bootstrap/gradle-$VERSION"
 if [ ! -x "$GRADLE_HOME/bin/gradle" ]; then
   CACHE="${TMPDIR:-/tmp}/pocketmind-gradle-$VERSION.zip"
