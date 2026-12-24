@@ -30,12 +30,14 @@ llama_context *g_context = nullptr;
 llama_sampler *g_sampler = nullptr;
 bool g_backend_initialized = false;
 bool g_embedding_mode = false;
+std::vector<llama_token> g_cached_prompt_tokens;
 
 void release_model() {
     if (g_sampler) { llama_sampler_free(g_sampler); g_sampler = nullptr; }
     if (g_context) { llama_free(g_context); g_context = nullptr; }
     if (g_model) { llama_model_free(g_model); g_model = nullptr; }
     g_embedding_mode = false;
+    g_cached_prompt_tokens.clear();
 }
 std::string from_java(JNIEnv *env, jstring value) {
     if (!value) return {};
@@ -191,33 +193,62 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
     if (count < 0) {
         const int32_t required = -count;
         if (required <= 0 || required > prompt_limit)
-            return fail(env, "Prompt exceeds the 768-token input budget.");
+            return fail(env, "Prompt exceeds the model context input budget.");
         tokens.resize(static_cast<size_t>(required));
         count = llama_tokenize(vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
                                tokens.data(), static_cast<int32_t>(tokens.size()), true, false);
     }
     if (count <= 0 || count > prompt_limit)
-        return fail(env, "Prompt exceeds the 3584-token input budget.");
+        return fail(env, "Prompt exceeds the model context input budget.");
     tokens.resize(static_cast<size_t>(count));
-    // Each request starts from a clean KV/memory state and sampler history.
-    llama_memory_clear(llama_get_memory(g_context), true);
+    // Reuse the longest unchanged prompt prefix (normally the system prompt).
+    // Re-decode the final shared token so the logits are refreshed after KV truncation.
+    llama_memory_t memory = llama_get_memory(g_context);
+    size_t common_prefix = 0;
+    const size_t comparable = std::min(tokens.size(), g_cached_prompt_tokens.size());
+    while (common_prefix < comparable && tokens[common_prefix] == g_cached_prompt_tokens[common_prefix]) {
+        ++common_prefix;
+    }
+    size_t reuse_prefix = common_prefix > 0 ? common_prefix - 1 : 0;
+    if (reuse_prefix == 0 || g_cached_prompt_tokens.empty()) {
+        llama_memory_clear(memory, true);
+        reuse_prefix = 0;
+    } else if (!llama_memory_seq_rm(memory, 0, static_cast<llama_pos>(reuse_prefix), -1)) {
+        // If the backend cannot truncate a partial sequence safely, fall back to a clean prefill.
+        llama_memory_clear(memory, true);
+        reuse_prefix = 0;
+    }
     llama_sampler_reset(g_sampler);
 
     std::unique_ptr<llama_batch_ext, decltype(&llama_batch_ext_free)> batch(
             llama_batch_ext_init(g_context), llama_batch_ext_free);
-    if (!batch) return fail(env, "Не удалось выделить llama batch.");
+    if (!batch) {
+        llama_memory_clear(memory, true);
+        g_cached_prompt_tokens.clear();
+        return fail(env, "Не удалось выделить llama batch.");
+    }
 
-    llama_pos position = 0;
-    for (int32_t offset = 0; offset < count; offset += MAX_BATCH_TOKENS) {
-        if (generation_cancelled(generation_id)) return nullptr;
+    llama_pos position = static_cast<llama_pos>(reuse_prefix);
+    for (int32_t offset = static_cast<int32_t>(reuse_prefix); offset < count; offset += MAX_BATCH_TOKENS) {
+        if (generation_cancelled(generation_id)) {
+            llama_memory_clear(memory, true);
+            g_cached_prompt_tokens.clear();
+            return nullptr;
+        }
         llama_batch_ext_clear(batch.get());
         const int32_t chunk = std::min(MAX_BATCH_TOKENS, count - offset);
         for (int32_t i = 0; i < chunk; ++i) {
             const int32_t index = llama_batch_ext_add_token(batch.get(), 0, tokens[offset + i]);
-            if (index < 0) return fail(env, "Не удалось добавить токен промпта в batch.");
+            if (index < 0) {
+                llama_memory_clear(memory, true);
+                g_cached_prompt_tokens.clear();
+                return fail(env, "Не удалось добавить токен промпта в batch.");
+            }
             const llama_pos token_position = position++;
             if (!llama_batch_ext_set_pos(batch.get(), index, &token_position) ||
                 !llama_batch_ext_set_output_logits(batch.get(), index, offset + i == count - 1)) {
+                llama_memory_clear(memory, true);
+                g_cached_prompt_tokens.clear();
                 return fail(env, "Не удалось настроить позицию/logits токена промпта.");
             }
         }
@@ -225,14 +256,17 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
                 g_context, LLAMA_PROCESS_TYPE_DECODE, batch.get());
         if (decode_result != 0) {
             __android_log_print(ANDROID_LOG_ERROR, TAG, "Prompt prefill failed: %d", decode_result);
+            llama_memory_clear(memory, true);
+            g_cached_prompt_tokens.clear();
             return fail(env, decode_result == 1
                     ? "Недостаточно места в KV-кэше для промпта. Уменьшите историю чата."
                     : "llama_process завершился ошибкой при обработке промпта.");
         }
     }
+    g_cached_prompt_tokens = tokens;
 
     const int32_t available_tokens = static_cast<int32_t>(llama_n_ctx(g_context)) - count;
-    if (available_tokens <= 0) return fail(env, "Prompt fills the entire model context; shorten the chat history.");
+    if (available_tokens <= 0) {\n        llama_memory_clear(memory, true);\n        g_cached_prompt_tokens.clear();\n        return fail(env, "Prompt fills the entire model context; shorten the chat history.");\n    }
     const int32_t limit = std::clamp(max_tokens, 1, std::min(MAX_GENERATION_TOKENS, available_tokens));
     char piece[1024];
     std::string pending_utf8;
@@ -273,7 +307,7 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeGenerate(
                 g_context, LLAMA_PROCESS_TYPE_DECODE, batch.get());
         if (decode_result != 0) {
             __android_log_print(ANDROID_LOG_ERROR, TAG, "Token decode failed at %d: %d", i, decode_result);
-            return fail(env, "llama_process завершился ошибкой во время генерации токена.");
+            llama_memory_clear(memory, true);\n            g_cached_prompt_tokens.clear();\n            return fail(env, "llama_process завершился ошибкой во время генерации токена.");
         }
     }
     if (!pending_utf8.empty() && !emit_utf8(env, callback, on_token, pending_utf8)) {
