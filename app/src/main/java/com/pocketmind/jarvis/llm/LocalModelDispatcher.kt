@@ -105,7 +105,7 @@ class LocalModelDispatcher(context: Context) {
                 LlamaBridge.loadModel(file, contextSize = 1024, threads = 4)
                 loadedPath = file.absolutePath
             }
-            emitAll(LlamaBridge.generate(dispatch.prompt, maxTokens))
+            emitAll(LocalLlmEngine.generate(dispatch.prompt, maxTokens))
         }
     }
 
