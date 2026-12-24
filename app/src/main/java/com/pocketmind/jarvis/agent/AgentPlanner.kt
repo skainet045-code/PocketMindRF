@@ -21,7 +21,10 @@ class AgentPlanner {
         val relevantMemories = if (memories.any { it.embedding != null }) {
             memories.take(MAX_MEMORIES)
         } else {
-            LocalMemoryRanker.rank(userMessage, memories, MAX_MEMORIES).ifEmpty { memories }.take(MAX_MEMORIES)
+            val ranked = LocalMemoryRanker.rank(userMessage, memories, MAX_MEMORIES)
+            // Keep lower-ranked notes after relevant matches so ranking changes
+            // order without silently discarding the caller's bounded memory set.
+            (ranked + memories.filterNot { it in ranked }).take(MAX_MEMORIES)
         }
         val memoryContext = relevantMemories.joinToString("\n") {
             "- ${sanitize(it.key, 100)}: ${sanitize(it.value, MEMORY_VALUE_CHARS)}"
