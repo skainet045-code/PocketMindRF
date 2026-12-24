@@ -62,7 +62,7 @@ object AdaptiveModelSelector {
         val available = profile.availableRamBytes.takeIf { it > 0L }
             ?: profile.memoryClassMb.toLong() * MB * 35L / 100L
         val total = profile.totalRamBytes.takeIf { it > 0L } ?: available
-        val safeBudget = min(available * 65L / 100L, total * 55L / 100L)
+        val safeBudget = min(available * 75L / 100L, total * 60L / 100L)
         val valid = candidates.filter { it.isFile && it.extension.equals("gguf", true) }
         val fitting = valid.filter { estimatedBytes(it, runtime.contextTokens) <= safeBudget }
         val preferredFile = preferred?.let { requested ->
