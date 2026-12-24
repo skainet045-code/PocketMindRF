@@ -79,8 +79,13 @@ class ModelsActivity : ComponentActivity() {
             text = "Удалить локальную модель Qwen"
             setOnClickListener {
                 workManager.cancelUniqueWork(ModelDownloadWorker.UNIQUE_WORK)
-                File(filesDir, "models/${ModelDownloadWorker.MODEL_FILE}").delete()
-                getSharedPreferences("pocketmind_models", MODE_PRIVATE).edit().remove("selected_model_path").apply()
+                val qwenFile = File(filesDir, "models/${ModelDownloadWorker.MODEL_FILE}")
+                qwenFile.delete()
+                val preferences = getSharedPreferences("pocketmind_models", MODE_PRIVATE)
+                if (preferences.getString("selected_model_path", null) == qwenFile.absolutePath) {
+                    preferences.edit().remove("selected_model_path").apply()
+                }
+                refreshModelInventory()
                 status.text = "Локальная модель Qwen удалена."
             }
         })
@@ -89,7 +94,7 @@ class ModelsActivity : ComponentActivity() {
             setOnClickListener { modelPicker.launch(arrayOf("*/*")) }
         })
         layout.addView(TextView(this).apply {
-            text = "Установленные локальные модели · специализация определяется по имени файла"
+            text = "Установленные локальные модели · перед импортом проверьте лицензию выбранных весов; приложение не подтверждает права на сторонние GGUF"
         })
         modelInventory = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         layout.addView(modelInventory)
@@ -178,6 +183,9 @@ class ModelsActivity : ComponentActivity() {
         workManager.getWorkInfosForUniqueWorkLiveData(name).observe(this) { infos ->
             val info = infos.firstOrNull() ?: return@observe
             progress.progress = info.progress.getInt("progress", if (info.state == WorkInfo.State.SUCCEEDED) 100 else 0)
+            if (info.state == WorkInfo.State.SUCCEEDED && name == ModelDownloadWorker.UNIQUE_WORK) {
+                refreshModelInventory()
+            }
             status.text = when (info.state) {
                 WorkInfo.State.ENQUEUED -> "Ожидание сети…"
                 WorkInfo.State.RUNNING -> "Загрузка: ${progress.progress}% · ${info.progress.getString("speed") ?: "скорость вычисляется"}"
