@@ -13,10 +13,21 @@ class VoskModelDownloadWorker(context: Context, params: WorkerParameters) : Coro
     override suspend fun doWork(): Result = try {
         val root = applicationContext.filesDir
         val archive = File(root, "vosk-model-small-ru-0.22.zip")
+        val staging = File(root, "vosk-ru.tmp")
+        val destination = File(root, MODEL_DIRECTORY)
         DownloadSupport.download(this, MODEL_URL, archive, 4102, "Vosk Russian offline model")
         check(sha256(archive) == EXPECTED_SHA256) { "Vosk archive checksum mismatch." }
-        unzipSafely(archive, root)
+        staging.deleteRecursively()
+        check(staging.mkdirs()) { "Could not create Vosk staging directory." }
+        unzipModelSafely(archive, staging)
+        check(File(staging, "conf").isDirectory && File(staging, "am").isDirectory) {
+            "The Vosk archive does not contain a valid Russian acoustic model."
+        }
+        destination.deleteRecursively()
+        check(staging.renameTo(destination)) { "Could not activate the extracted Vosk model." }
         archive.delete()
+        applicationContext.getSharedPreferences("pocketmind_models", Context.MODE_PRIVATE)
+            .edit().putString("vosk_model_path", destination.absolutePath).apply()
         Result.success()
     } catch (error: CancellationException) {
         throw error
@@ -37,12 +48,19 @@ class VoskModelDownloadWorker(context: Context, params: WorkerParameters) : Coro
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun unzipSafely(zipFile: File, destination: File) {
+    /** Extracts the archive's single top-level model folder into filesDir/vosk-ru. */
+    private fun unzipModelSafely(zipFile: File, destination: File) {
         val root = destination.canonicalFile
         ZipInputStream(FileInputStream(zipFile).buffered()).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                val output = File(root, entry.name).canonicalFile
+                val normalized = entry.name.replace('\\\\', '/')
+                val relative = normalized.substringAfter('/', "")
+                if (relative.isBlank()) {
+                    zip.closeEntry()
+                    continue
+                }
+                val output = File(root, relative).canonicalFile
                 check(output.path.startsWith(root.path + File.separator)) { "Unsafe archive entry." }
                 if (entry.isDirectory) output.mkdirs()
                 else {
@@ -56,6 +74,7 @@ class VoskModelDownloadWorker(context: Context, params: WorkerParameters) : Coro
 
     companion object {
         const val UNIQUE_WORK = "pocketmind-vosk-ru-download"
+        const val MODEL_DIRECTORY = "vosk-ru"
         const val MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip"
         const val EXPECTED_SHA256 = "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4"
     }
