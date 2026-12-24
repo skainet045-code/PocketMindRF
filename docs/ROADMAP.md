@@ -10,6 +10,8 @@
 - [x] Typed allowlisted Android tool-call boundary.
 - [x] Kotlin JSON conversation memory, keyed memories, goals and experience log.
 - [x] Deterministic Qwen chat prompt planner and offline rule-based reflection.
+- [x] CognitiveEngine intent routing for questions, plans, comparisons, creative and general requests.
+- [x] Bounded sequential plan executor core: full revalidation, user review, per-step confirmation and stop-on-failure; UI proposal/review flow remains pending.
 - [ ] Add migration/export controls and focused memory tests.
 
 ## Phase 3 — local model
