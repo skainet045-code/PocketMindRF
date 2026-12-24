@@ -89,12 +89,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun sendMessage() {
+        if (generationJob?.isActive == true) {
+            toast("Дождитесь ответа или остановите генерацию.")
+            return
+        }
         val userText = promptInput.text.toString().trim()
         if (userText.isEmpty()) return
         promptInput.text.clear()
         memory.append("user", userText)
         appendTranscript("Вы: $userText\n")
-        if (generationJob?.isActive == true) return
         generationJob = lifecycleScope.launch {
             stopGenerationButton.isEnabled = true
             try {
