@@ -36,7 +36,19 @@ jobs:
         with:
           gradle-version: "8.10.2"
       - name: Generate official Gradle Wrapper
-        run: gradle wrapper --gradle-version 8.10.2 --distribution-type bin
+        run: |
+          for attempt in 1 2 3 4; do
+            if gradle wrapper --gradle-version 8.10.2 --distribution-type bin; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "Gradle Wrapper generation failed after 4 attempts." >&2
+              exit 1
+            fi
+            delay=$((attempt * 30))
+            echo "Gradle dependency resolution failed; retrying in ${delay}s (attempt ${attempt}/4)."
+            sleep "$delay"
+          done
       - name: Commit generated wrapper to PR branch
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         run: |
