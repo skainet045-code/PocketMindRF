@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 data class ChatTurn(val role: String, val content: String, val timestamp: Long)
-data class MemoryRecord(val key: String, val value: String, val timestamp: Long)
+data class MemoryRecord(val key: String, val value: String, val timestamp: Long, val embedding: List<Float>? = null)
 data class ExperienceRecord(val action: String, val result: String, val success: Boolean, val timestamp: Long)
 
 class MemoryStore(context: Context) {
@@ -35,26 +35,69 @@ class MemoryStore(context: Context) {
     }
 
     @Synchronized fun remember(key: String, value: String) {
+        saveMemory(key, value, null)
+    }
+
+    @Synchronized fun rememberWithEmbedding(key: String, value: String, embedding: FloatArray) {
+        if (embedding.size != EMBEDDING_DIMENSIONS || embedding.any { !it.isFinite() }) {
+            saveMemory(key, value, null)
+            return
+        }
+        saveMemory(key, value, embedding)
+    }
+
+    private fun saveMemory(key: String, value: String, embedding: FloatArray?) {
         if (key.isBlank() || value.isBlank()) return
         val items = readArray(KEY_MEMORIES)
         items.put(JSONObject().apply {
             put("key", key.take(160))
             put("value", value.take(4000))
             put("timestamp", System.currentTimeMillis())
+            if (embedding != null) put("embedding", JSONArray().apply {
+                embedding.forEach { put(it.toDouble()) }
+            })
         })
         trim(items, MAX_MEMORIES)
         writeArray(KEY_MEMORIES, items)
     }
 
-    @Synchronized fun recall(query: String, limit: Int = 8): List<MemoryRecord> {
+    @Synchronized fun recall(query: String, limit: Int = 8): List<MemoryRecord> =
+        LocalMemoryRanker.rank(query, readMemories(), limit.coerceIn(1, 20))
+
+    @Synchronized fun recallSemantic(query: String, queryEmbedding: FloatArray, limit: Int = 8): List<MemoryRecord> {
+        if (queryEmbedding.size != EMBEDDING_DIMENSIONS || queryEmbedding.any { !it.isFinite() }) {
+            return recall(query, limit)
+        }
+        val records = readMemories()
+        val semantic = records.mapNotNull { record ->
+            val vector = record.embedding ?: return@mapNotNull null
+            if (vector.size != queryEmbedding.size) return@mapNotNull null
+            record to cosine(queryEmbedding, vector)
+        }.sortedWith(compareByDescending<Pair<MemoryRecord, Float>> { it.second }
+            .thenByDescending { it.first.timestamp })
+            .map { it.first }
+        val lexical = LocalMemoryRanker.rank(query, records.filter { it.embedding == null }, limit)
+        return (semantic + lexical).distinctBy { it.key to it.value }.take(limit.coerceIn(1, 20))
+    }
+
+    private fun readMemories(): List<MemoryRecord> {
         val items = readArray(KEY_MEMORIES)
-        val records = (0 until items.length()).mapNotNull { index ->
+        return (0 until items.length()).mapNotNull { index ->
             runCatching {
                 val item = items.getJSONObject(index)
-                MemoryRecord(item.optString("key"), item.optString("value"), item.optLong("timestamp"))
+                val vector = item.optJSONArray("embedding")?.let { array ->
+                    if (array.length() != EMBEDDING_DIMENSIONS) null
+                    else (0 until array.length()).map { array.optDouble(it).toFloat() }
+                }
+                MemoryRecord(item.optString("key"), item.optString("value"), item.optLong("timestamp"), vector)
             }.getOrNull()
         }
-        return LocalMemoryRanker.rank(query, records, limit.coerceIn(1, 20))
+    }
+
+    private fun cosine(left: FloatArray, right: List<Float>): Float {
+        var dot = 0.0
+        for (index in left.indices) dot += left[index].toDouble() * right[index]
+        return dot.toFloat()
     }
 
     @Synchronized fun learnFromResult(action: String, result: String, success: Boolean) {
@@ -129,6 +172,7 @@ class MemoryStore(context: Context) {
         const val KEY_MEMORIES = "memories_json"
         const val KEY_EXPERIENCES = "experiences_json"
         const val KEY_GOALS = "goals_json"
+        const val EMBEDDING_DIMENSIONS = 384
         const val MAX_TURNS = 40
         const val MAX_MEMORIES = 200
         const val MAX_EXPERIENCES = 500
