@@ -1,6 +1,9 @@
 package com.pocketmind.jarvis.memory
 
 import android.content.Context
+import android.util.Base64
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -53,9 +56,12 @@ class MemoryStore(context: Context) {
             put("key", key.take(160))
             put("value", value.take(4000))
             put("timestamp", System.currentTimeMillis())
-            if (embedding != null) put("embedding", JSONArray().apply {
-                embedding.forEach { put(it.toDouble()) }
-            })
+            if (embedding != null) {
+                val bytes = ByteBuffer.allocate(embedding.size * Float.SIZE_BYTES)
+                    .order(ByteOrder.LITTLE_ENDIAN)
+                embedding.forEach { bytes.putFloat(it) }
+                put("embedding_b64", Base64.encodeToString(bytes.array(), Base64.NO_WRAP))
+            }
         })
         trim(items, MAX_MEMORIES)
         writeArray(KEY_MEMORIES, items)
@@ -81,7 +87,15 @@ class MemoryStore(context: Context) {
         return (0 until items.length()).mapNotNull { index ->
             runCatching {
                 val item = items.getJSONObject(index)
-                val vector = item.optJSONArray("embedding")?.let { array ->
+                val encodedVector = item.optString("embedding_b64", "")
+                val vector = if (encodedVector.isNotBlank()) {
+                    val bytes = Base64.decode(encodedVector, Base64.NO_WRAP)
+                    if (bytes.size != EMBEDDING_DIMENSIONS * Float.SIZE_BYTES) null
+                    else {
+                        val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+                        List(EMBEDDING_DIMENSIONS) { buffer.float }
+                    }
+                } else item.optJSONArray("embedding")?.let { array ->
                     if (array.length() != EMBEDDING_DIMENSIONS) null
                     else (0 until array.length()).map { array.optDouble(it).toFloat() }
                 }
