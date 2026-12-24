@@ -209,7 +209,7 @@ class MainActivity : ComponentActivity() {
     private fun handleToolCommand(call: ToolCall) {
         val inspection = agentCore.inspect(call)
         if (!inspection.accepted) {
-            appendTranscript("JARVIS: Команда отклонена — \${inspection.message}\n\n")
+            appendTranscript("JARVIS: Команда отклонена — ${inspection.message}\n\n")
             return
         }
         if (inspection.confirmationRequired) {
@@ -241,13 +241,14 @@ class MainActivity : ComponentActivity() {
             }
             lastToolReply = reply
             val line = if (reply.accepted) {
-                "JARVIS: \${reply.message}"
+                "JARVIS: ${reply.message}"
             } else {
-                "JARVIS: Не выполнено — \${reply.message}"
+                "JARVIS: Не выполнено — ${reply.message}"
             }
             appendTranscript("$line\n\n")
             memory.append("assistant", line)
-            memory.learnFromResult("android_tool_\${call.name}", reply.message, reply.accepted)
+            memory.learnFromResult("android_tool_${call.name}", reply.message, reply.accepted)
+            tts.speakQueued(line.removePrefix("JARVIS: "))
             refreshSelfAwareness()
         }
     }
