@@ -67,4 +67,52 @@ class AdaptiveModelSelectorTest {
         assertNull(result.file)
         assertNotNull(result.explanation)
     }
+    @Test fun eightGbDeviceUsesBalancedProfileEvenWhenFreeRamIsTemporarilyLower() {
+        val profile = DeviceCapabilityProfile(
+            8L * 1024 * 1024 * 1024,
+            5L * 1024 * 1024 * 1024,
+            8192,
+            8,
+            "arm64-v8a",
+            0,
+            false
+        )
+        val runtime = AdaptiveModelSelector.runtimeFor(profile)
+        assertEquals(4096, runtime.contextTokens)
+        assertEquals(4, runtime.decodeThreads)
+        assertEquals(6, runtime.batchThreads)
+    }
+
+    @Test fun flagshipTierUsesEightKContextAndSeparateBatchThreads() {
+        val profile = DeviceCapabilityProfile(
+            16L * 1024 * 1024 * 1024,
+            10L * 1024 * 1024 * 1024,
+            16384,
+            8,
+            "arm64-v8a",
+            0,
+            false
+        )
+        val runtime = AdaptiveModelSelector.runtimeFor(profile)
+        assertEquals(8192, runtime.contextTokens)
+        assertEquals(6, runtime.decodeThreads)
+        assertEquals(8, runtime.batchThreads)
+    }
+
+    @Test fun thermalLimitStillOverridesHardwareTier() {
+        val profile = DeviceCapabilityProfile(
+            16L * 1024 * 1024 * 1024,
+            10L * 1024 * 1024 * 1024,
+            16384,
+            8,
+            "arm64-v8a",
+            4,
+            false
+        )
+        val runtime = AdaptiveModelSelector.runtimeFor(profile)
+        assertEquals(1024, runtime.contextTokens)
+        assertEquals(2, runtime.decodeThreads)
+        assertEquals(2, runtime.batchThreads)
+    }
+
 }

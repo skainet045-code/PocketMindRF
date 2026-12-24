@@ -366,7 +366,7 @@ class MainActivity : ComponentActivity() {
             stopGenerationButton.isEnabled = true
             stopGenerationButton.text = "■"
             val answer = StringBuilder()
-            var generationStatus = "Обработка запроса... (0 ток/с)"
+            var generationStatus = "Думаю..."
             try {
                 val queryEmbedding = if (memory.hasSemanticMemories()) {
                     tryEmbed(userText, "query: ")
@@ -399,7 +399,7 @@ class MainActivity : ComponentActivity() {
                 val sentenceChunker = SentenceChunker()
                 appendTranscript("JARVIS: ")
                 activeBubble?.text = generationStatus
-                withTimeout(60_000L) {
+                withTimeout(45_000L) {
                     modelDispatcher.generate(dispatch, 256).collect { event ->
                         when (event) {
                             is GenerationEvent.Status -> {
@@ -430,9 +430,9 @@ class MainActivity : ComponentActivity() {
 
             } catch (timeout: TimeoutCancellationException) {
                 activeBubble?.text = if (answer.isEmpty()) {
-                    "Ошибка: превышено время ожидания 60 секунд. Модель не выдала первый токен; проверьте размер GGUF и свободную память."
+                    "Ошибка: превышено время ожидания 45 секунд. Модель не выдала первый токен; проверьте размер GGUF и свободную память."
                 } else {
-                    answer.toString() + "\n\nОшибка: генерация превысила лимит 60 секунд."
+                    answer.toString() + "\n\nОшибка: генерация превысила лимит 45 секунд."
                 }
             } catch (cancelled: CancellationException) {
                 appendTranscript("\n[Генерация остановлена]\n\n")

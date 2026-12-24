@@ -87,24 +87,39 @@ object AdaptiveModelSelector {
     fun runtimeFor(profile: DeviceCapabilityProfile): ModelRuntimeProfile {
         val available = profile.availableRamBytes.takeIf { it > 0L }
             ?: profile.memoryClassMb.toLong() * MB * 35L / 100L
+        val total = profile.totalRamBytes.takeIf { it > 0L }
+            ?: profile.memoryClassMb.toLong() * MB
         val constrained = profile.batterySaver || (profile.thermalStatus ?: 0) >= 3
-        val context = when {
-            constrained || available < 3L * GB -> 1024
-            available < 5L * GB -> 2048
-            available < 9L * GB -> 4096
+        // Select a hardware tier from physical RAM, then clamp it to current free RAM.
+        // This avoids treating a temporarily busy 8 GB phone as a 4 GB device.
+        val tierContext = when {
+            total >= 12L * GB -> 8192
+            total >= 7L * GB -> 4096
+            else -> 1536
+        }
+        val memoryContextCap = when {
+            available < 2L * GB -> 1024
+            available < 3L * GB -> 2048
+            available < 5L * GB -> 4096
             else -> 8192
         }
-        val threads = when {
+        val context = if (constrained) 1024 else min(tierContext, memoryContextCap)
+        val decodeThreads = when {
             constrained -> 2
-            profile.processorCount >= 16 && available >= 12L * GB -> 12
-            profile.processorCount >= 12 && available >= 8L * GB -> 8
-            profile.processorCount >= 8 -> 4
-            else -> profile.processorCount.coerceIn(1, 3)
+            total >= 12L * GB && profile.processorCount >= 6 && available >= 6L * GB -> 6
+            total >= 7L * GB && profile.processorCount >= 4 -> 4
+            else -> profile.processorCount.coerceIn(1, 4)
+        }
+        val batchThreads = when {
+            constrained -> 2
+            total >= 12L * GB && profile.processorCount >= 8 && available >= 6L * GB -> 8
+            total >= 7L * GB && profile.processorCount >= 6 -> 6
+            else -> decodeThreads
         }
         return ModelRuntimeProfile(
             contextTokens = context,
-            decodeThreads = threads,
-            batchThreads = threads,
+            decodeThreads = decodeThreads,
+            batchThreads = batchThreads,
             batchTokens = when {
                 constrained -> 256
                 available >= 12L * GB -> 1024
