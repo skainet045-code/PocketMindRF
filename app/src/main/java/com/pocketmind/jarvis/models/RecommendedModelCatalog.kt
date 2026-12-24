@@ -55,7 +55,7 @@ object RecommendedModelCatalog {
             id = "gemma3-4b-q4_k_m",
             title = "Google Gemma 3 4B Instruct · Q4_K_M",
             fileName = "gemma-3-4b-it-Q4_K_M.gguf",
-            url = "https://huggingface.co/ggml-org/gemma-3-4b-it-GGUF/resolve/ab31416/gemma-3-4b-it-Q4_K_M.gguf?download=true",
+            url = "https://huggingface.co/ggml-org/gemma-3-4b-it-GGUF/resolve/7ddf7a923f24ec4f18b8d75dd95baebbb61036b4/gemma-3-4b-it-Q4_K_M.gguf?download=true",
             sha256 = "882e8d2db44dc554fb0ea5077cb7e4bc49e7342a1f0da57901c0802ea21a0863",
             license = "Gemma Terms of Use",
             licenseUrl = "https://ai.google.dev/gemma/terms",
