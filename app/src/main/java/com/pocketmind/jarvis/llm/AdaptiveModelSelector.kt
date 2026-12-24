@@ -98,7 +98,7 @@ object AdaptiveModelSelector {
             else -> 1536
         }
         val memoryContextCap = when {
-            available < 2L * GB -> 1024
+            available <= 2L * GB -> 1024
             available < 3L * GB -> 2048
             available < 5L * GB -> 4096
             else -> 8192
