@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.widget.Switch
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -34,6 +35,8 @@ import com.pocketmind.jarvis.agent.TaskPlanner
 import com.pocketmind.jarvis.agent.AgentTaskPlan
 import com.pocketmind.jarvis.agent.PlanExecutor
 import com.pocketmind.jarvis.agent.VoiceCommandParser
+import com.pocketmind.jarvis.agent.IntentRouter
+import com.pocketmind.jarvis.agent.AssistantIntent
 import com.pocketmind.jarvis.agent.ResponseReflector
 import com.pocketmind.jarvis.agent.Readiness
 import com.pocketmind.jarvis.agent.RuntimeReadiness
@@ -49,6 +52,8 @@ import com.pocketmind.jarvis.models.ModelsActivity
 import com.pocketmind.jarvis.vision.LocalVisionAnalyzer
 import com.pocketmind.jarvis.voice.AssistantTts
 import com.pocketmind.jarvis.voice.VoskSpeechController
+import com.pocketmind.jarvis.search.DeepWebSearchEngine
+import com.pocketmind.jarvis.search.RetrievedPage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.Dispatchers
@@ -81,6 +86,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var modelDispatcher: LocalModelDispatcher
     private lateinit var visionAnalyzer: LocalVisionAnalyzer
     private var pendingVisionContext: String? = null
+    private lateinit var webSearchSwitch: Switch
+    private val deepWebSearchEngine by lazy { DeepWebSearchEngine() }
+    @Volatile private var activeWebSearch = false
 
     private val imagePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) analyzeImage(uri)
@@ -146,6 +154,21 @@ class MainActivity : ComponentActivity() {
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             letterSpacing = 0.06f
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        webSearchSwitch = Switch(this).apply {
+            text = "Поиск в интернете"
+            textSize = 10f
+            setTextColor(Color.rgb(190, 205, 222))
+            contentDescription = "Разрешить поиск в интернете"
+            isChecked = getSharedPreferences("pocketmind_privacy", MODE_PRIVATE)
+                .getBoolean("web_search_enabled", false)
+            setOnCheckedChangeListener { _, enabled ->
+                getSharedPreferences("pocketmind_privacy", MODE_PRIVATE).edit()
+                    .putBoolean("web_search_enabled", enabled).apply()
+                if (!enabled && activeWebSearch) generationJob?.cancel()
+                toast(if (enabled) "Веб-поиск разрешён. Запросы отправляются открытым поисковым сайтам." else "Веб-поиск выключен. JARVIS работает локально.")
+            }
+        }
+        topBar.addView(webSearchSwitch)
         topBar.addView(actionButton("МОДЕЛИ", compact = true).apply {
             setOnClickListener { startActivity(Intent(this@MainActivity, ModelsActivity::class.java)) }
         })
@@ -312,6 +335,15 @@ class MainActivity : ComponentActivity() {
             handleToolCommand(toolCall)
             return
         }
+        val intent = IntentRouter.route(userText, isWebSearchEnabled())
+        if (intent is AssistantIntent.DeviceAction) {
+            appendTranscript("JARVIS: Команда относится к управлению телефоном, но соответствующий локальный исполнитель пока не поддерживает её.\n\n")
+            return
+        }
+        if (intent is AssistantIntent.LocalChat && IntentRouter.route(userText, true) is AssistantIntent.WebSearch) {
+            appendTranscript("JARVIS: Для свежей информации нужен интернет-поиск. Включите переключатель «Поиск в интернете», если хотите разрешить поиск. Сейчас запрос не отправлялся в сеть.\n\n")
+            return
+        }
         val rememberedFact = RememberCommandParser.parse(userText)
         if (rememberedFact != null) {
             lifecycleScope.launch {
@@ -341,7 +373,15 @@ class MainActivity : ComponentActivity() {
                     memory.recallSemantic(userText, queryEmbedding)
                 } else memory.recall(userText)
                 val cognitiveTurn = cognitiveEngine.prepareTurn(memory.recent().dropLast(1), userText, recalledMemories)
-                val dispatch = modelDispatcher.prepare(userText, cognitiveTurn.prompt, visionContext)
+                val searchResult = if (intent is AssistantIntent.WebSearch) {
+                    activeWebSearch = true
+                    appendTranscript("[Поиск: ищу открытые источники и читаю найденные страницы…]\n")
+                    deepWebSearchEngine.search(userText) { isWebSearchEnabled() }
+                } else null
+                val promptForModel = searchResult?.let {
+                    deepWebSearchEngine.buildSynthesisPrompt(userText, it.pages)
+                } ?: cognitiveTurn.prompt
+                val dispatch = modelDispatcher.prepare(userText, promptForModel, if (searchResult == null) visionContext else null)
                 if (!dispatch.supported) {
                     appendTranscript("JARVIS: ${dispatch.note}\n\n")
                     return@launch
@@ -371,6 +411,7 @@ class MainActivity : ComponentActivity() {
                     "Модель завершила генерацию, не вернув ни одного токена. Проверьте GGUF и журнал PocketMindLLM."
                 }
                 sentenceChunker.finish().takeIf { it.isNotBlank() }?.let { tts.speakQueued(it) }
+                if (searchResult != null) addSourcesDisclosure(searchResult.pages)
                 val reflection = ResponseReflector().reflect(userText, answer.toString())
                 if (reflection.flags.isNotEmpty()) {
                     appendTranscript("\n[Самопроверка: " + reflection.level.name.lowercase() + "] " + reflection.guidance + "\n")
@@ -393,12 +434,58 @@ class MainActivity : ComponentActivity() {
                     else answer.toString() + "\n\nОшибка: " + error.message
 
             } finally {
+                activeWebSearch = false
                 stopGenerationButton.isEnabled = true
                 stopGenerationButton.text = "➤"
                 generationJob = null
                 refreshSelfAwareness()
             }
         }
+    }
+
+    private fun isWebSearchEnabled(): Boolean = getSharedPreferences("pocketmind_privacy", MODE_PRIVATE)
+        .getBoolean("web_search_enabled", false)
+
+    private fun addSourcesDisclosure(pages: List<RetrievedPage>) {
+        if (pages.isEmpty()) return
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(4), dp(10), dp(8))
+        }
+        val details = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        val header = actionButton("Найденные источники (${pages.size} сайта)", compact = true).apply {
+            gravity = Gravity.START
+            setOnClickListener {
+                details.visibility = if (details.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            }
+        }
+        container.addView(header)
+        pages.forEachIndexed { index, page ->
+            val link = TextView(this).apply {
+                text = "${index + 1}. ${page.title}"
+                textSize = 13f
+                setTextColor(Color.rgb(115, 184, 238))
+                setPadding(dp(8), dp(7), dp(8), dp(7))
+                setOnClickListener {
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page.url))) }
+                        .onFailure { toast("Не удалось открыть источник.") }
+                }
+            }
+            details.addView(link)
+        }
+        container.addView(details)
+        val row = LinearLayout(this).apply {
+            gravity = Gravity.START
+            setPadding(0, 0, 0, dp(8))
+            addView(container, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        transcript.addView(row)
+        activeBubble = null
     }
 
     private suspend fun tryEmbed(text: String, prefix: String): FloatArray? = try {
