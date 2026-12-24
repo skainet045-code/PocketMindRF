@@ -25,13 +25,17 @@ class AgentCore(
                 toolCallId = call.id
             )
         } else {
-            AgentReply(true, "Команда проверена и готова к выполнению.")
+            AgentReply(
+                accepted = true,
+                message = "Команда проверена и готова к выполнению.",
+                toolCallId = call.id
+            )
         }
     }
 
     /**
-     * This method must only be called from an explicit user action.
-     * Confirmation is required both by registry policy and by this call parameter.
+     * Call only from an explicit user interaction. The UI must pass the same
+     * ToolCall instance/value that was inspected and presented for confirmation.
      */
     fun executeFromUserAction(call: ToolCall, userConfirmed: Boolean = false): AgentReply {
         val validationError = registry.validate(call)
@@ -54,6 +58,11 @@ class AgentCore(
             args = call.arguments,
             confirmed = userConfirmed
         )
-        return AgentReply(result.success, result.message, toolCallId = call.id)
+        return AgentReply(
+            accepted = result.success,
+            message = result.message,
+            toolCallId = call.id,
+            data = result.data
+        )
     }
 }
