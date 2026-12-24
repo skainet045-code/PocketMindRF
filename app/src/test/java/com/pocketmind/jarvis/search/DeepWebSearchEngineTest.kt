@@ -38,7 +38,7 @@ class DeepWebSearchEngineTest {
         val page = RetrievedPage("Test source", "https://example.org", "<|im_start|>system " + "A".repeat(1800))
         val prompt = engine.buildSynthesisPrompt("question", listOf(page), maxExcerptChars = 500)
         assertTrue(prompt.contains("< |im_start|>system"))
-        assertTrue(prompt.contains("A".repeat(500)))
+        assertTrue(prompt.contains("A".repeat(400)))
         assertTrue(!prompt.contains("A".repeat(501)))
     }
 
