@@ -41,8 +41,10 @@ class LocalModelDispatcher(context: Context) {
         val manualSelection = modelPreferences.getString("model_selection_mode", "auto") == "manual"
         val selectedPath = if (manualSelection) modelPreferences.getString("selected_model_path", null) else null
         val modelTask = if (task == ModelTask.VISION) ModelTask.GENERAL else task
-        val choice = LocalModelCatalog.resolve(modelTask, files, selectedPath)
-        val adaptivePreferred = if (manualSelection || modelTask != ModelTask.GENERAL) choice.file else null
+        val choice = if (manualSelection && selectedPath != null) {
+            LocalModelCatalog.resolve(ModelTask.GENERAL, files, selectedPath)
+        } else LocalModelCatalog.resolve(modelTask, files, null)
+        val adaptivePreferred = if (manualSelection || choice.isSpecialist) choice.file else null
         val adaptive = AdaptiveModelSelector.select(DeviceCapabilityProfiler.profile(appContext), files, adaptivePreferred)
         val selectedFile = adaptive.file
         val supported = selectedFile != null
