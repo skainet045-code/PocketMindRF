@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <mutex>
 #include <memory>
@@ -145,6 +146,26 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeLoadModel(
     __android_log_print(ANDROID_LOG_INFO, TAG, "Model loaded: mmap, ctx=%u, threads=%d",
                         params.n_ctx, params.n_threads);
     return nullptr;
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeChatTemplate(JNIEnv *env, jobject) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (!g_model) return nullptr;
+    const char *value = llama_model_chat_template(g_model, nullptr);
+    if (!value || value[0] == '\\0') return nullptr;
+    const size_t length = std::strlen(value);
+    if (length > static_cast<size_t>(std::numeric_limits<jsize>::max())) return nullptr;
+    jbyteArray result = env->NewByteArray(static_cast<jsize>(length));
+    if (!result) return nullptr;
+    env->SetByteArrayRegion(result, 0, static_cast<jsize>(length),
+                            reinterpret_cast<const jbyte *>(value));
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        env->DeleteLocalRef(result);
+        return nullptr;
+    }
+    return result;
 }
 
 extern "C" JNIEXPORT jstring JNICALL
