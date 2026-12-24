@@ -46,7 +46,7 @@ class OkHttpSearchTransport(
     override suspend fun get(url: String): String = withContext(Dispatchers.IO) {
         var current = url
         repeat(MAX_REDIRECTS + 1) { redirect ->
-            val parsed = HttpUrl.parse(current) ?: throw IOException("Некорректный URL источника.")
+            val parsed = runCatching { HttpUrl.get(current) }.getOrElse { throw IOException("Некорректный URL источника.") }
             validatePublicHost(parsed.host())
             val request = Request.Builder()
                 .url(parsed)
@@ -54,7 +54,7 @@ class OkHttpSearchTransport(
                 .header("Accept", "text/html,application/json;q=0.9,*/*;q=0.5")
                 .build()
             client.newCall(request).execute().use { response ->
-                if (response.isRedirect) {
+                if (response.code in 300..399) {
                     if (redirect >= MAX_REDIRECTS) throw IOException("Слишком много перенаправлений.")
                     val location = response.header("Location") ?: throw IOException("Пустой адрес перенаправления.")
                     current = response.request.url.resolve(location)?.toString()
