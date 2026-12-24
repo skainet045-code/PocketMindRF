@@ -12,6 +12,11 @@ class ModelDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
     override suspend fun doWork(): Result = try {
         val modelId = inputData.getString(INPUT_MODEL_ID) ?: DEFAULT_MODEL_ID
         val spec = requireNotNull(RecommendedModelCatalog.find(modelId)) { "Unknown recommended model: $modelId" }
+        if (spec.license.startsWith("Gemma")) {
+            val accepted = applicationContext.getSharedPreferences("pocketmind_models", Context.MODE_PRIVATE)
+                .getBoolean("gemma_terms_accepted_${spec.id}", false)
+            check(accepted) { "Gemma Terms of Use must be accepted before downloading this model." }
+        }
         val folder = File(applicationContext.filesDir, "models")
         val model = File(folder, spec.fileName)
         DownloadSupport.download(this, spec.url, model, 4101, spec.title)
