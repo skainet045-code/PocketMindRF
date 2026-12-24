@@ -46,7 +46,7 @@ Java_com_pocketmind_jarvis_llm_LlamaBridge_nativeLoadModel(
     if (!g_backend_initialized) { llama_backend_init(); g_backend_initialized = true; }
 
     llama_model_params model_params = llama_model_default_params();
-    model_params.use_mmap = true;
+    model_params.load_mode = LLAMA_LOAD_MODE_MMAP;
     g_model = llama_model_load_from_file(path.c_str(), model_params);
     if (!g_model) return fail(env, "Could not load GGUF model. Check file and available RAM.");
 
