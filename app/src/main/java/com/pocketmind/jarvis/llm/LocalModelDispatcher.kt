@@ -68,7 +68,7 @@ class LocalModelDispatcher(context: Context) {
             loadedPath != file.absolutePath) {
             if (LlamaBridge.isLoaded()) LlamaBridge.close()
             loadedPath = null
-            LlamaBridge.loadModel(file, contextSize = 1024, threads = 4)
+            LocalLlmEngine.loadModel(file, contextSize = 1024, threads = 4)
             loadedPath = file.absolutePath
         }
     }
@@ -82,7 +82,7 @@ class LocalModelDispatcher(context: Context) {
         if (!LlamaBridge.isEmbeddingModelLoaded() || loadedPath != file.absolutePath) {
             if (LlamaBridge.isLoaded()) LlamaBridge.close()
             loadedPath = null
-            LlamaBridge.loadModel(file, contextSize = 512, threads = 2, embeddingMode = true)
+            LocalLlmEngine.loadModel(file, contextSize = 512, threads = 2, embeddingMode = true)
             loadedPath = file.absolutePath
         }
         val vector = LlamaBridge.embed(prefix + text.take(3500))
@@ -102,7 +102,7 @@ class LocalModelDispatcher(context: Context) {
             if (!LlamaBridge.isLoaded() || loadedPath != file.absolutePath) {
                 if (LlamaBridge.isLoaded()) LlamaBridge.close()
                 loadedPath = null
-                LlamaBridge.loadModel(file, contextSize = 1024, threads = 4)
+                LocalLlmEngine.loadModel(file, contextSize = 1024, threads = 4)
                 loadedPath = file.absolutePath
             }
             emitAll(LocalLlmEngine.generate(dispatch.prompt, maxTokens))
