@@ -236,7 +236,9 @@ class ModelsActivity : ComponentActivity() {
             if (info.state == WorkInfo.State.SUCCEEDED && name == ModelDownloadWorker.UNIQUE_WORK) {
                 refreshModelInventory()
             }
-            if (name == EmbeddingModelDownloadWorker.UNIQUE_WORK && info.state.isFinished) {
+            if (name == EmbeddingModelDownloadWorker.UNIQUE_WORK &&
+                (info.state == WorkInfo.State.SUCCEEDED || info.state == WorkInfo.State.FAILED ||
+                    info.state == WorkInfo.State.CANCELLED)) {
                 refreshEmbeddingStatus()
             }
             status.text = when (info.state) {
