@@ -13,6 +13,6 @@ class Utf8TokenDecoderTest {
         assertEquals(expected, Utf8TokenDecoder.decode(expected.toByteArray(Charsets.UTF_8)))
     }
     @Test fun replacesMalformedUtf8InsteadOfThrowing() {
-        assertEquals("�", Utf8TokenDecoder.decode(byteArrayOf(0xC3.toByte(), 0x28)))
+        assertEquals("�(", Utf8TokenDecoder.decode(byteArrayOf(0xC3.toByte(), 0x28)))
     }
 }
