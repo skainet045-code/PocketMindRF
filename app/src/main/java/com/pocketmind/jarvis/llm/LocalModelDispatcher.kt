@@ -45,7 +45,7 @@ class LocalModelDispatcher(context: Context) {
             if (hasVisionContext) "\n\n" + visionContext +
                 "\n\nОтветь на вопрос пользователя, опираясь только на эти результаты локального анализа." else ""
         val note = if (hasVisionContext) {
-            "Изображение обработано локальными ML Kit моделями (метки объектов и OCR латиницы); " + choice.explanation
+            "Изображение обработано локально: метки объектов и ML Kit OCR латиницы; при установленной rus.traineddata также выполняется Tesseract OCR кириллицы; " + choice.explanation
         } else choice.explanation
         return ModelDispatch(
             task = task,
