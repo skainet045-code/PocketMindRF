@@ -34,3 +34,8 @@ No always-on microphone listener is enabled. Model download requires internet; i
 Qwen2.5-3B Q4_K_M is approximately 2.1 GB. 8 GB system RAM does not guarantee smooth operation with a 4096-token context; benchmark and thermal testing on the actual Galaxy A15 is still required. Check the upstream Qwen Research license before redistribution: https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF.
 
 This repository does not claim a verified APK until GitHub Actions passes and the app is tested on a physical device.
+
+
+## Model licensing
+
+Review [third-party model notices](docs/MODEL_LICENSES.md) before downloading models. In particular, the Qwen Research license permits non-commercial use only; commercial use requires a separate license. Model weights are not included in the APK.
