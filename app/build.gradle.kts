@@ -18,6 +18,7 @@ android {
             cmake {
                 arguments += listOf(
                     "-DANDROID_STL=c++_shared",
+                    "-DFETCHCONTENT_BASE_DIR=${rootProject.projectDir}/.fetchcontent",
                     "-DANDROID_PLATFORM=android-26",
                     "-DGGML_NATIVE=OFF",
                     "-DGGML_OPENMP=OFF",
