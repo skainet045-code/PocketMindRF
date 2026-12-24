@@ -11,6 +11,8 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
+import androidx.work.Constraints
+import androidx.work.NetworkType
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
@@ -60,7 +62,10 @@ class ModelsActivity : Activity() {
     }
 
     private fun enqueue(name: String, request: OneTimeWorkRequest) {
-        workManager.enqueueUniqueWork(name, ExistingWorkPolicy.KEEP, request)
+        val connectedRequest = OneTimeWorkRequest.Builder(request.workerClass)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        workManager.enqueueUniqueWork(name, ExistingWorkPolicy.KEEP, connectedRequest)
         status.text = "Загрузка поставлена в очередь."
     }
 
